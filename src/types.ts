@@ -26,7 +26,7 @@ export interface ProcessInfo {
   ppid: number;
   uid: number;
   user: string;
-  /** Recent CPU usage as reported by ps (percent of one core). */
+  /** Recent CPU usage (percent of one core). macOS: decaying average; Linux: average since start. */
   cpuPercent: number;
   /** Resident memory in bytes. */
   rssBytes: number;
@@ -34,22 +34,67 @@ export interface ProcessInfo {
   elapsedSec: number;
   /** Total CPU time used since start, in seconds. */
   cpuTimeSec: number;
-  /** Start time as printed by `ps -o lstart` (used to detect PID reuse). */
+  /** Start time as reported by the OS (used to detect PID reuse). */
   startedAt: string;
-  /** Full command line. */
+  /** Full command line (or the process title, if the process renamed itself). */
   command: string;
+  /** Exact argv when the OS exposes it (Linux /proc/<pid>/cmdline). */
+  argv?: string[];
   /** Executable path, when known. */
   exe?: string;
   /** Working directory, when visible to the current user. */
   cwd?: string;
 }
 
+/** Something that restarts a process by itself if it dies. */
+export interface Supervisor {
+  kind: 'launchd' | 'systemd';
+  /** launchd label (e.g. homebrew.mxcl.postgresql@16) or systemd unit (e.g. nginx.service). */
+  label: string;
+  /** systemd: whether the unit is a user unit (systemctl --user). */
+  user?: boolean;
+}
+
+export interface ContainerPort {
+  hostAddress: string;
+  hostPort: number;
+  containerPort: number;
+  protocol: 'tcp' | 'udp';
+}
+
+export interface ContainerInfo {
+  id: string;
+  name: string;
+  image: string;
+  state: string;
+  status: string;
+  /** Approximate seconds since the container (re)started, parsed from the status text. */
+  uptimeSec?: number;
+  ports: ContainerPort[];
+  labels: Record<string, string>;
+  composeProject?: string;
+  composeService?: string;
+  composeWorkingDir?: string;
+}
+
+export type DockerStatus = 'ok' | 'missing' | 'not-running' | 'timeout' | 'error';
+
 export interface Snapshot {
   platform: Platform;
   takenAt: number;
+  /** uid of the user running PortWrangler (-1 on Windows). */
+  myUid: number;
   listeners: RawListener[];
   connections: RawConnection[];
+  /**
+   * Process table. On macOS and Linux this holds every process (so parents and
+   * children can be followed); cwd/exe are filled in only for listeners and
+   * their ancestors.
+   */
   processes: Map<number, ProcessInfo>;
+  supervisors: Map<number, Supervisor>;
+  containers: ContainerInfo[];
+  docker: DockerStatus;
   /** Human-readable problems that did not stop discovery (missing tools, timeouts). */
   warnings: string[];
 }

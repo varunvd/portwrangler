@@ -1,10 +1,12 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 export interface TestServer {
+  /** The process we spawned (may be a launcher that started the server). */
   child: ChildProcess;
+  /** The process that actually listens. */
   pid: number;
   port: number;
 }
@@ -13,35 +15,60 @@ const SERVER_JS = `
 const http = require('node:http');
 const want = Number(process.env.PW_TEST_PORT || 0);
 const srv = http.createServer((_q, r) => r.end('ok'));
-srv.listen(want, '127.0.0.1', () => { process.stdout.write('PORT=' + srv.address().port + '\\n'); });
+srv.listen(want, '127.0.0.1', () => {
+  process.stdout.write('PORT=' + srv.address().port + ' PID=' + process.pid + '\\n');
+});
+process.on('SIGTERM', () => process.exit(0));
 setInterval(() => {}, 1 << 30);
 `;
 
-/** Creates a throwaway project folder with a package.json. */
-export function makeProject(name: string, extraFiles: Record<string, string> = {}): string {
+/** A stand-in for nodemon: runs its arguments through "sh -c", like npm scripts do. */
+const FAKE_NODEMON = `#!/usr/bin/env node
+const { spawn } = require('node:child_process');
+const child = spawn('sh', ['-c', process.argv.slice(2).join(' ')], { stdio: 'inherit' });
+process.on('SIGTERM', () => { child.kill('SIGTERM'); process.exit(0); });
+child.on('exit', (code) => process.exit(code ?? 0));
+`;
+
+function write(base: string, files: Record<string, string>): void {
+  for (const [rel, content] of Object.entries(files)) {
+    const p = join(base, rel);
+    mkdirSync(dirname(p), { recursive: true });
+    writeFileSync(p, content);
+  }
+}
+
+export interface ProjectOptions {
+  /** Contents of package.json, pyproject.toml, ... Omit for a folder that is no project. */
+  manifest?: Record<string, string>;
+  branch?: string;
+  extraFiles?: Record<string, string>;
+}
+
+/** Creates a throwaway project folder (with server.cjs and a fake nodemon). */
+export function makeProject(name: string, opts: ProjectOptions = {}): string {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), `pw-${name}-`)));
-  writeFileSync(join(dir, 'package.json'), JSON.stringify({ name, version: '0.0.0', private: true }));
-  writeFileSync(join(dir, 'server.cjs'), SERVER_JS);
-  for (const [f, content] of Object.entries(extraFiles)) writeFileSync(join(dir, f), content);
+  write(dir, {
+    'server.cjs': SERVER_JS,
+    'node_modules/.bin/nodemon': FAKE_NODEMON,
+    ...(opts.manifest ?? { 'package.json': JSON.stringify({ name, version: '0.0.0', private: true }) }),
+    ...(opts.branch ? { '.git/HEAD': `ref: refs/heads/${opts.branch}\n` } : {}),
+    ...(opts.extraFiles ?? {}),
+  });
+  chmodSync(join(dir, 'node_modules/.bin/nodemon'), 0o755);
   return dir;
 }
 
-/** Starts a tiny HTTP server on a random (or given) port inside `cwd` and waits until it listens. */
-export function startServer(cwd: string, port = 0): Promise<TestServer> {
+function waitForPort(child: ChildProcess): Promise<{ port: number; pid: number }> {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, ['server.cjs'], {
-      cwd,
-      env: { ...process.env, PW_TEST_PORT: String(port) },
-      stdio: ['ignore', 'pipe', 'inherit'],
-    });
     let buf = '';
     const timer = setTimeout(() => reject(new Error('server did not start')), 10_000);
     child.stdout!.on('data', (d: Buffer) => {
       buf += d.toString();
-      const m = /PORT=(\d+)/.exec(buf);
+      const m = /PORT=(\d+) PID=(\d+)/.exec(buf);
       if (m) {
         clearTimeout(timer);
-        resolve({ child, pid: child.pid!, port: Number(m[1]) });
+        resolve({ port: Number(m[1]), pid: Number(m[2]) });
       }
     });
     child.on('exit', (code) => {
@@ -51,9 +78,48 @@ export function startServer(cwd: string, port = 0): Promise<TestServer> {
   });
 }
 
+/** Starts a tiny HTTP server on a random (or given) port inside `cwd`. */
+export async function startServer(cwd: string, port = 0): Promise<TestServer> {
+  const child = spawn(process.execPath, ['server.cjs'], {
+    cwd,
+    env: { ...process.env, PW_TEST_PORT: String(port) },
+    stdio: ['ignore', 'pipe', 'inherit'],
+  });
+  const r = await waitForPort(child);
+  return { child, ...r };
+}
+
+/** Starts the server through the fake nodemon, so its parents are: nodemon -> sh -c -> node. */
+export async function startServerViaLauncher(cwd: string): Promise<TestServer> {
+  const child = spawn(
+    process.execPath,
+    [join(cwd, 'node_modules/.bin/nodemon'), `'${process.execPath}'`, 'server.cjs'],
+    { cwd, env: { ...process.env, PW_TEST_PORT: '0' }, stdio: ['ignore', 'pipe', 'inherit'] },
+  );
+  const r = await waitForPort(child);
+  return { child, ...r };
+}
+
+function alive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export async function stopAll(servers: TestServer[], dirs: string[] = []): Promise<void> {
   for (const s of servers) {
-    if (s.child.exitCode === null && s.child.signalCode === null) s.child.kill('SIGKILL');
+    for (const pid of [s.pid, s.child.pid]) {
+      if (pid && alive(pid)) {
+        try {
+          process.kill(pid, 'SIGKILL');
+        } catch {
+          /* already gone */
+        }
+      }
+    }
   }
   for (const d of dirs) rmSync(d, { recursive: true, force: true });
 }
@@ -65,6 +131,19 @@ export function waitForExit(child: ChildProcess, ms = 5000): Promise<void> {
     child.once('exit', () => {
       clearTimeout(t);
       resolve();
+    });
+  });
+}
+
+/** A port that was free a moment ago. */
+export async function freePort(): Promise<number> {
+  const net = await import('node:net');
+  return new Promise((resolve, reject) => {
+    const srv = net.createServer();
+    srv.once('error', reject);
+    srv.listen(0, '127.0.0.1', () => {
+      const port = (srv.address() as { port: number }).port;
+      srv.close(() => resolve(port));
     });
   });
 }

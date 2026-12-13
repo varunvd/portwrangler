@@ -60,3 +60,21 @@ export function parsePasswd(text: string): Map<number, string> {
 export function parseBootTime(text: string): number {
   return Number(/^btime\s+(\d+)/m.exec(text)?.[1] ?? 0);
 }
+
+/**
+ * Finds the systemd service a process runs under from /proc/<pid>/cgroup.
+ * Only the innermost cgroup counts: a dev server started from a terminal lives
+ * in a ".scope" (not supervised) even though "user@1000.service" is further up.
+ */
+export function parseCgroupUnit(text: string): { label: string; user: boolean } | null {
+  for (const line of text.split('\n')) {
+    // cgroup v2: "0::/path"; v1 lines look like "1:name=systemd:/path".
+    const m = /^\d+:(?:name=systemd)?:(\/.*)$/.exec(line.trim());
+    if (!m) continue;
+    const segments = m[1]!.split('/').filter(Boolean);
+    const last = segments[segments.length - 1];
+    if (!last || !last.endsWith('.service') || /^user@\d+\.service$/.test(last)) return null;
+    return { label: last, user: segments.some((s) => /^user@\d+\.service$/.test(s)) };
+  }
+  return null;
+}

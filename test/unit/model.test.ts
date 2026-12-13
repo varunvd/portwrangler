@@ -20,6 +20,10 @@ describe('buildProcessEntries', () => {
   const snapshot: Snapshot = {
     platform: 'darwin',
     takenAt: 0,
+    myUid: 501,
+    supervisors: new Map(),
+    containers: [],
+    docker: 'missing',
     warnings: [],
     listeners: [
       { address: '*', port: 3000, family: 6, pid: 10, processName: 'node' },

@@ -1,17 +1,19 @@
 import { readFile, readdir, readlink } from 'node:fs/promises';
 import { ToolMissingError, run } from '../exec.js';
-import type { ProcessInfo, RawConnection, RawListener, Snapshot } from '../types.js';
+import type { ProcessInfo, RawConnection, RawListener, Supervisor } from '../types.js';
 import { LSOF_SOCKET_ARGS, parseLsofSockets } from './lsof.js';
 import { parseProcNetTcp, procNetToSockets } from './procnet.js';
 import {
   formatArgv,
   parseBootTime,
+  parseCgroupUnit,
   parseCmdline,
   parsePasswd,
   parseProcStat,
   parseProcStatus,
 } from './procfs.js';
 import { SS_ARGS, parseSs } from './ss.js';
+import { ancestorsOf, type PlatformSnapshot } from './table.js';
 
 /** Clock ticks per second. 100 on every mainstream Linux build. */
 const CLK_TCK = 100;
@@ -28,6 +30,7 @@ async function readText(path: string): Promise<string | null> {
 
 async function socketsFromProc(): Promise<{ listeners: RawListener[]; connections: RawConnection[] }> {
   const [v4, v6] = await Promise.all([readText('/proc/net/tcp'), readText('/proc/net/tcp6')]);
+  if (v4 === null && v6 === null) throw new Error('/proc/net/tcp is not readable');
   const entries = [...parseProcNetTcp(v4 ?? '', 4), ...parseProcNetTcp(v6 ?? '', 6)];
   const wanted = new Set(entries.filter((e) => e.state !== 'OTHER').map((e) => e.inode));
   const inodeToPid = new Map<number, number>();
@@ -44,7 +47,9 @@ async function socketsFromProc(): Promise<{ listeners: RawListener[]; connection
         try {
           const target = await readlink(`/proc/${pid}/fd/${fd}`);
           const m = /^socket:\[(\d+)\]$/.exec(target);
-          if (m && wanted.has(Number(m[1]))) inodeToPid.set(Number(m[1]), Number(pid));
+          if (m && wanted.has(Number(m[1])) && !inodeToPid.has(Number(m[1]))) {
+            inodeToPid.set(Number(m[1]), Number(pid));
+          }
         } catch {
           /* fd closed meanwhile */
         }
@@ -86,58 +91,101 @@ async function userName(uid: number): Promise<string> {
   return passwdCache.get(uid) ?? String(uid);
 }
 
-/** Process details straight from /proc, so Linux needs no ps. */
+async function readProcess(pid: number, btime: number, uptime: number): Promise<ProcessInfo | null> {
+  const base = `/proc/${pid}`;
+  const [stat, status, cmdline] = await Promise.all([
+    readText(`${base}/stat`),
+    readText(`${base}/status`),
+    readText(`${base}/cmdline`),
+  ]);
+  const st = stat ? parseProcStat(stat) : null;
+  if (!st || !status) return null;
+  const { uid, rssBytes } = parseProcStatus(status);
+  const startSec = st.startTicks / CLK_TCK;
+  const elapsedSec = Math.max(0, Math.round(uptime - startSec));
+  const cpuTimeSec = st.cpuTicks / CLK_TCK;
+  const argv = parseCmdline(cmdline ?? '');
+  const info: ProcessInfo = {
+    pid,
+    ppid: st.ppid,
+    uid,
+    user: await userName(uid),
+    cpuPercent: elapsedSec > 0 ? Math.round((cpuTimeSec / elapsedSec) * 1000) / 10 : 0,
+    rssBytes,
+    elapsedSec,
+    cpuTimeSec,
+    startedAt: new Date(Math.round((btime + startSec) * 1000)).toISOString(),
+    command: argv.length ? formatArgv(argv) : `[${st.comm}]`,
+  };
+  if (argv.length) info.argv = argv;
+  return info;
+}
+
+async function addDetails(info: ProcessInfo): Promise<void> {
+  const base = `/proc/${info.pid}`;
+  const [cwd, exe] = await Promise.all([
+    readlink(`${base}/cwd`).catch(() => undefined),
+    readlink(`${base}/exe`).catch(() => undefined),
+  ]);
+  if (cwd) info.cwd = cwd;
+  if (exe) info.exe = exe.replace(/ \(deleted\)$/, '');
+}
+
+async function clock(): Promise<{ btime: number; uptime: number }> {
+  const [statText, uptimeText] = await Promise.all([readText('/proc/stat'), readText('/proc/uptime')]);
+  return {
+    btime: parseBootTime(statText ?? ''),
+    uptime: Number((uptimeText ?? '0').split(/\s+/)[0]),
+  };
+}
+
+/** Process details for specific pids straight from /proc. */
 export async function linuxProcessInfo(pids: number[]): Promise<Map<number, ProcessInfo>> {
   const out = new Map<number, ProcessInfo>();
   if (pids.length === 0) return out;
-  const [statText, uptimeText] = await Promise.all([readText('/proc/stat'), readText('/proc/uptime')]);
-  const btime = parseBootTime(statText ?? '');
-  const uptime = Number((uptimeText ?? '0').split(/\s+/)[0]);
-
+  const { btime, uptime } = await clock();
   await Promise.all(
     pids.map(async (pid) => {
-      const base = `/proc/${pid}`;
-      const [stat, status, cmdline] = await Promise.all([
-        readText(`${base}/stat`),
-        readText(`${base}/status`),
-        readText(`${base}/cmdline`),
-      ]);
-      const st = stat ? parseProcStat(stat) : null;
-      if (!st || !status) return;
-      const { uid, rssBytes } = parseProcStatus(status);
-      const startSec = st.startTicks / CLK_TCK;
-      const elapsedSec = Math.max(0, Math.round(uptime - startSec));
-      const cpuTimeSec = st.cpuTicks / CLK_TCK;
-      const argv = parseCmdline(cmdline ?? '');
-      const info: ProcessInfo = {
-        pid,
-        ppid: st.ppid,
-        uid,
-        user: await userName(uid),
-        cpuPercent: elapsedSec > 0 ? Math.round((cpuTimeSec / elapsedSec) * 1000) / 10 : 0,
-        rssBytes,
-        elapsedSec,
-        cpuTimeSec,
-        startedAt: new Date((btime + startSec) * 1000).toISOString(),
-        command: argv.length ? formatArgv(argv) : `[${st.comm}]`,
-      };
-      const [cwd, exe] = await Promise.all([
-        readlink(`${base}/cwd`).catch(() => undefined),
-        readlink(`${base}/exe`).catch(() => undefined),
-      ]);
-      if (cwd) info.cwd = cwd;
-      if (exe) info.exe = exe.replace(/ \(deleted\)$/, '');
+      const info = await readProcess(pid, btime, uptime);
+      if (!info) return;
+      await addDetails(info);
       out.set(pid, info);
     }),
   );
   return out;
 }
 
-export async function snapshotLinux(): Promise<Snapshot> {
-  const takenAt = Date.now();
+/** Every process on the machine (no cwd/exe; those are added for the few that matter). */
+async function processTable(): Promise<Map<number, ProcessInfo>> {
+  const { btime, uptime } = await clock();
+  const pids = (await readdir('/proc')).filter((d) => /^\d+$/.test(d)).map(Number);
+  const out = new Map<number, ProcessInfo>();
+  await Promise.all(
+    pids.map(async (pid) => {
+      const info = await readProcess(pid, btime, uptime);
+      if (info) out.set(pid, info);
+    }),
+  );
+  return out;
+}
+
+export async function snapshotLinux(): Promise<PlatformSnapshot> {
   const warnings: string[] = [];
-  const { listeners, connections } = await linuxSockets(warnings);
-  const pids = [...new Set(listeners.map((l) => l.pid).filter((p): p is number => p !== null))];
-  const processes = await linuxProcessInfo(pids);
-  return { platform: 'linux', takenAt, listeners, connections, processes, warnings };
+  const [{ listeners, connections }, processes] = await Promise.all([linuxSockets(warnings), processTable()]);
+
+  const interesting = new Set<number>();
+  for (const l of listeners) {
+    if (l.pid !== null) for (const a of ancestorsOf(l.pid, processes, true)) interesting.add(a);
+  }
+  const supervisors = new Map<number, Supervisor>();
+  await Promise.all(
+    [...interesting].map(async (pid) => {
+      const p = processes.get(pid);
+      if (!p) return;
+      const [, cgroup] = await Promise.all([addDetails(p), readText(`/proc/${pid}/cgroup`)]);
+      const unit = cgroup ? parseCgroupUnit(cgroup) : null;
+      if (unit) supervisors.set(pid, { kind: 'systemd', label: unit.label, user: unit.user });
+    }),
+  );
+  return { listeners, connections, processes, supervisors, warnings };
 }

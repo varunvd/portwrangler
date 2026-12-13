@@ -1,7 +1,15 @@
 import type { ProcessInfo, Snapshot } from '../types.js';
+import { listContainers } from './docker.js';
+import type { PlatformSnapshot } from './table.js';
 
-/** Takes one snapshot of listening ports and their processes on this machine. */
-export async function takeSnapshot(platform: NodeJS.Platform = process.platform): Promise<Snapshot> {
+export interface SnapshotOptions {
+  platform?: NodeJS.Platform;
+  /** Skip Docker entirely (faster when you only care about local processes). */
+  docker?: boolean;
+  dockerTimeoutMs?: number;
+}
+
+async function platformSnapshot(platform: NodeJS.Platform): Promise<PlatformSnapshot> {
   switch (platform) {
     case 'darwin':
       return (await import('./darwin.js')).snapshotDarwin();
@@ -14,7 +22,30 @@ export async function takeSnapshot(platform: NodeJS.Platform = process.platform)
   }
 }
 
-/** Details for arbitrary pids (used for parent processes and re-checks before killing). */
+/** Takes one snapshot of listening ports, processes and Docker containers on this machine. */
+export async function takeSnapshot(opts: SnapshotOptions = {}): Promise<Snapshot> {
+  const platform = opts.platform ?? process.platform;
+  const takenAt = Date.now();
+  const [base, docker] = await Promise.all([
+    platformSnapshot(platform),
+    opts.docker === false
+      ? Promise.resolve({ status: 'missing' as const, containers: [] })
+      : listContainers(opts.dockerTimeoutMs),
+  ]);
+  const warnings = [...base.warnings];
+  if ('message' in docker && docker.message) warnings.push(docker.message);
+  return {
+    platform: platform as Snapshot['platform'],
+    takenAt,
+    myUid: typeof process.getuid === 'function' ? process.getuid() : -1,
+    ...base,
+    containers: docker.containers,
+    docker: docker.status,
+    warnings,
+  };
+}
+
+/** Details for specific pids (used to re-check a process right before acting on it). */
 export async function processInfo(
   pids: number[],
   platform: NodeJS.Platform = process.platform,

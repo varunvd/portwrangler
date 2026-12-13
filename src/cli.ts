@@ -1,8 +1,15 @@
-import { Command } from 'commander';
+import { Command, InvalidArgumentError } from 'commander';
 import { takeSnapshot } from './discovery/index.js';
 import { ToolMissingError } from './exec.js';
-import { buildProcessEntries } from './model.js';
+import { renderOverview } from './render/text.js';
+import { DEFAULT_IDLE_HOURS, buildOverview } from './services.js';
 import { VERSION } from './version.js';
+
+function hours(v: string): number {
+  const n = Number(v);
+  if (!Number.isFinite(n) || n <= 0) throw new InvalidArgumentError('must be a positive number of hours');
+  return n;
+}
 
 const program = new Command();
 
@@ -13,25 +20,38 @@ program
 
 program
   .command('list')
-  .description('List listening ports')
+  .description('List everything listening on a port, grouped by project')
   .option('--json', 'machine-readable output')
-  .action(async (opts: { json?: boolean }) => {
-    const snapshot = await takeSnapshot();
-    const entries = buildProcessEntries(snapshot);
+  .option('-a, --all', 'include desktop apps and system processes')
+  .option('--no-docker', 'skip Docker containers')
+  .option(
+    '--idle-hours <hours>',
+    'how long a quiet service runs before it counts as forgotten',
+    hours,
+    DEFAULT_IDLE_HOURS,
+  )
+  .action(async (opts: { json?: boolean; all?: boolean; docker: boolean; idleHours: number }) => {
+    const snapshot = await takeSnapshot({ docker: opts.docker });
+    const overview = await buildOverview(snapshot, { idleHours: opts.idleHours });
     if (opts.json) {
+      const groups = overview.groups.filter((g) => opts.all || !g.hiddenByDefault);
       process.stdout.write(
         JSON.stringify(
-          { schemaVersion: 1, platform: snapshot.platform, entries, warnings: snapshot.warnings },
+          {
+            schemaVersion: 1,
+            generatedAt: new Date(overview.takenAt).toISOString(),
+            platform: overview.platform,
+            docker: overview.docker,
+            groups,
+            warnings: overview.warnings,
+          },
           null,
           2,
         ) + '\n',
       );
       return;
     }
-    for (const e of entries) {
-      const ports = e.ports.map((p) => `:${p.port}`).join(', ');
-      console.log(`${ports.padEnd(18)} ${e.name}${e.pid ? ` (pid ${e.pid})` : ''}`);
-    }
+    process.stdout.write(renderOverview(overview, { all: opts.all }));
   });
 
 program.parseAsync(process.argv).catch((err: unknown) => {

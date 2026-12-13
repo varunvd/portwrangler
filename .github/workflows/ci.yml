@@ -64,8 +64,8 @@ jobs:
       - name: Built CLI smoke test
         run: |
           npm run build
-          node dist/cli.js list
-          node dist/cli.js list --json | node -e "JSON.parse(require('fs').readFileSync(0,'utf8'))"
+          node bin/portwrangler.js list
+          node bin/portwrangler.js list --json | node -e "JSON.parse(require('fs').readFileSync(0,'utf8'))"
 
   minimal-linux:
     name: Test in node:22-slim (no ss, no ps, no lsof)
@@ -88,4 +88,4 @@ jobs:
       - run: npm ci
       - run: npm run test:unit
       - run: npm run build
-      - run: node dist/cli.js list
+      - run: node bin/portwrangler.js list
