@@ -1,0 +1,9 @@
+p607
+fcwd
+n/
+p4123
+fcwd
+n/Users/dev/code/shop-frontend
+p5100
+fcwd
+n/opt/homebrew/var/postgresql@16

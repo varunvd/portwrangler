@@ -1,0 +1,4 @@
+  607     1   501 dev        0.0  51232 231-11:24:37 134:09.96 Sun Apr 26 12:32:04 2026     /System/Library/CoreServices/ControlCenter.app/Contents/MacOS/ControlCenter
+ 4123  4100   501 dev        2.5 412340    03:12:45   1:02.50 Sat Dec 13 09:01:07 2026     node /Users/dev/code/shop-frontend/node_modules/.bin/next dev
+ 5100     1   501 dev        0.0   9876  2-04:00:01   0:12.03 Thu Dec 11 05:00:00 2026     /opt/homebrew/opt/postgresql@16/bin/postgres -D /opt/homebrew/var/postgresql@16
+ 6001     1   501 dev        1.1 220000       45:10  12:00.00 Fri Dec  5 08:30:00 2026     /Applications/Docker.app/Contents/MacOS/com.docker.backend

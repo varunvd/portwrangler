@@ -24,3 +24,68 @@ jobs:
           sudo mv gitleaks /usr/local/bin/
       - name: Scan full history
         run: gitleaks git --redact --no-banner --config .gitleaks.toml -v
+
+  check:
+    name: Lint, format, type-check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm run typecheck
+      - run: npm run build
+
+  test:
+    name: Test (${{ matrix.os }}, Node ${{ matrix.node }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        node: [22, 24]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - name: Integration tests via the /proc fallback (no ss)
+        if: runner.os == 'Linux'
+        run: npm run test:integration
+        env:
+          PORTWRANGLER_NO_SS: '1'
+      - name: Built CLI smoke test
+        run: |
+          npm run build
+          node dist/cli.js list
+          node dist/cli.js list --json | node -e "JSON.parse(require('fs').readFileSync(0,'utf8'))"
+
+  minimal-linux:
+    name: Test in node:22-slim (no ss, no ps, no lsof)
+    runs-on: ubuntu-latest
+    container: node:22-slim
+    steps:
+      - uses: actions/checkout@v5
+      - run: npm ci
+      - run: npm test
+
+  windows:
+    name: Windows (basic support)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run test:unit
+      - run: npm run build
+      - run: node dist/cli.js list

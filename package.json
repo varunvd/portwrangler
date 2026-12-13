@@ -1,0 +1,64 @@
+{
+  "name": "portwrangler",
+  "version": "0.1.0",
+  "description": "See and control everything running on your localhost ports",
+  "keywords": [
+    "port",
+    "localhost",
+    "dev-server",
+    "lsof",
+    "kill-port",
+    "cli",
+    "tui",
+    "developer-tools",
+    "docker"
+  ],
+  "homepage": "https://github.com/varunvd/portwrangler#readme",
+  "bugs": "https://github.com/varunvd/portwrangler/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/varunvd/portwrangler.git"
+  },
+  "license": "MIT",
+  "author": "varunvd",
+  "type": "module",
+  "bin": {
+    "portwrangler": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md"
+  ],
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "build": "tsup",
+    "dev": "tsup --watch",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:unit": "vitest run test/unit",
+    "test:integration": "vitest run test/integration",
+    "prepare": "node -e \"try{require('child_process').execSync('git config core.hooksPath .githooks',{stdio:'ignore'})}catch{}\""
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^22.20.8",
+    "@types/react": "^19.3.3",
+    "commander": "^15.1.0",
+    "eslint": "^10.17.0",
+    "ink": "^8.0.0",
+    "ink-testing-library": "^4.0.0",
+    "prettier": "^3.10.2",
+    "react": "^19.3.1",
+    "tsup": "^9.0.0",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.75.0",
+    "vitest": "^5.1.2"
+  }
+}

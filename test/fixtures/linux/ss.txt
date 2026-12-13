@@ -1,0 +1,9 @@
+LISTEN 0      4096   127.0.0.53%lo:53         0.0.0.0:*     uid:102 ino:18233 sk:1 cgroup:/system.slice/systemd-resolved.service <->
+LISTEN 0      511          0.0.0.0:3000       0.0.0.0:*     users:(("node",pid=4123,fd=19)) uid:1000 ino:99120 sk:2 cgroup:/user.slice <->
+LISTEN 0      511             [::]:3000          [::]:*     users:(("node",pid=4123,fd=20)) uid:1000 ino:99121 sk:3 cgroup:/user.slice v6only:1 <->
+LISTEN 0      128             [::]:22            [::]:*     ino:15530 sk:4 cgroup:/system.slice/ssh.service v6only:1 <->
+LISTEN 0      511     [::ffff:127.0.0.1]:5173     *:*     users:(("node",pid=5001,fd=30)) uid:1000 ino:99200 sk:5 <->
+LISTEN 0      511      127.0.0.1:8000       0.0.0.0:*     users:(("gunicorn",pid=7001,fd=5),("gunicorn",pid=7000,fd=5)) uid:1000 ino:99300 sk:6 <->
+ESTAB  0      0          127.0.0.1:3000     127.0.0.1:51234 users:(("node",pid=4123,fd=22)) uid:1000 ino:99400 sk:7 <->
+ESTAB  0      0          127.0.0.1:51234    127.0.0.1:3000  users:(("firefox",pid=9000,fd=80)) uid:1000 ino:99401 sk:8 <->
+TIME-WAIT 0   0          127.0.0.1:3000     127.0.0.1:51000

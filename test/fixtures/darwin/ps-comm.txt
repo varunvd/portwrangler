@@ -1,0 +1,4 @@
+  607 /System/Library/CoreServices/ControlCenter.app/Contents/MacOS/ControlCenter
+ 4123 node
+ 5100 /opt/homebrew/opt/postgresql@16/bin/postgres
+ 6001 /Applications/Docker.app/Contents/MacOS/com.docker.backend

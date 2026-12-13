@@ -1,0 +1,14 @@
+Name:	node
+Umask:	0002
+State:	S (sleeping)
+Tgid:	4123
+Ngid:	0
+Pid:	4123
+PPid:	4100
+TracerPid:	0
+Uid:	1000	1000	1000	1000
+Gid:	1000	1000	1000	1000
+VmPeak:	 1300000 kB
+VmSize:	 1179332 kB
+VmRSS:	  403348 kB
+Threads:	11

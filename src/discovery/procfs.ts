@@ -1,0 +1,62 @@
+/** Pure parsers for Linux /proc files, kept separate so they can be unit-tested anywhere. */
+
+export interface ProcStat {
+  pid: number;
+  comm: string;
+  ppid: number;
+  /** utime + stime in clock ticks. */
+  cpuTicks: number;
+  /** Start time in clock ticks after boot. */
+  startTicks: number;
+}
+
+/** Parses /proc/<pid>/stat. The command name may contain spaces and parentheses. */
+export function parseProcStat(text: string): ProcStat | null {
+  const open = text.indexOf('(');
+  const close = text.lastIndexOf(')');
+  if (open < 0 || close < open) return null;
+  const pid = Number(text.slice(0, open).trim());
+  const comm = text.slice(open + 1, close);
+  const f = text
+    .slice(close + 1)
+    .trim()
+    .split(/\s+/);
+  // f[0] is state (field 3 in proc(5)), so field N is f[N - 3].
+  const ppid = Number(f[1]);
+  const utime = Number(f[11]);
+  const stime = Number(f[12]);
+  const startTicks = Number(f[19]);
+  if ([pid, ppid, utime, stime, startTicks].some((n) => Number.isNaN(n))) return null;
+  return { pid, comm, ppid, cpuTicks: utime + stime, startTicks };
+}
+
+/** Pulls the real uid and VmRSS (bytes) from /proc/<pid>/status. */
+export function parseProcStatus(text: string): { uid: number; rssBytes: number } {
+  const uid = Number(/^Uid:\s+(\d+)/m.exec(text)?.[1] ?? -1);
+  const rssKb = Number(/^VmRSS:\s+(\d+)\s+kB/m.exec(text)?.[1] ?? 0);
+  return { uid, rssBytes: rssKb * 1024 };
+}
+
+/** /proc/<pid>/cmdline is NUL-separated. Arguments with spaces are quoted for display. */
+export function parseCmdline(buf: string): string[] {
+  return buf.split('\0').filter((s, i, arr) => !(s === '' && i === arr.length - 1));
+}
+
+export function formatArgv(argv: string[]): string {
+  return argv.map((a) => (a === '' || /[\s"'$`\\]/.test(a) ? JSON.stringify(a) : a)).join(' ');
+}
+
+/** Parses /etc/passwd into uid -> name. */
+export function parsePasswd(text: string): Map<number, string> {
+  const out = new Map<number, string>();
+  for (const line of text.split('\n')) {
+    const [name, , uid] = line.split(':');
+    if (name && uid && /^\d+$/.test(uid)) out.set(Number(uid), name);
+  }
+  return out;
+}
+
+/** btime (boot time, epoch seconds) from /proc/stat. */
+export function parseBootTime(text: string): number {
+  return Number(/^btime\s+(\d+)/m.exec(text)?.[1] ?? 0);
+}
