@@ -5,6 +5,7 @@ import { LSOF_SOCKET_ARGS, parseLsofSockets } from './lsof.js';
 import { parseProcNetTcp, procNetToSockets } from './procnet.js';
 import {
   formatArgv,
+  isSystemdMainProcess,
   parseBootTime,
   parseCgroupUnit,
   parseCmdline,
@@ -184,7 +185,9 @@ export async function snapshotLinux(): Promise<PlatformSnapshot> {
       if (!p) return;
       const [, cgroup] = await Promise.all([addDetails(p), readText(`/proc/${pid}/cgroup`)]);
       const unit = cgroup ? parseCgroupUnit(cgroup) : null;
-      if (unit) supervisors.set(pid, { kind: 'systemd', label: unit.label, user: unit.user });
+      if (unit && isSystemdMainProcess(p, processes.get(p.ppid))) {
+        supervisors.set(pid, { kind: 'systemd', label: unit.label, user: unit.user });
+      }
     }),
   );
   return { listeners, connections, processes, supervisors, warnings };

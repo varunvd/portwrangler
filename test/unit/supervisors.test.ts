@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseLaunchctlList } from '../../src/discovery/launchctl.js';
-import { parseCgroupUnit } from '../../src/discovery/procfs.js';
+import { isSystemdMainProcess, parseCgroupUnit } from '../../src/discovery/procfs.js';
 
 describe('launchd (macOS)', () => {
   it('maps running jobs to their labels', () => {
@@ -48,5 +48,18 @@ describe('systemd (Linux cgroups)', () => {
       label: 'redis-server.service',
       user: false,
     });
+  });
+});
+
+describe('systemd main process', () => {
+  it('only counts the process systemd itself started', () => {
+    expect(isSystemdMainProcess({ ppid: 1 }, undefined)).toBe(true);
+    expect(isSystemdMainProcess({ ppid: 900 }, { command: '/usr/lib/systemd/systemd --user' })).toBe(true);
+    expect(isSystemdMainProcess({ ppid: 900 }, { command: '/lib/systemd/systemd --user' })).toBe(true);
+    // A job started by a CI runner service, or a dev server started from a terminal in a service.
+    expect(
+      isSystemdMainProcess({ ppid: 900 }, { command: '/home/runner/actions-runner/bin/Runner.Worker' }),
+    ).toBe(false);
+    expect(isSystemdMainProcess({ ppid: 900 }, undefined)).toBe(false);
   });
 });

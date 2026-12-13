@@ -58,6 +58,8 @@ describe('manifest parsing', () => {
     expect(stripBuildDirs('/home/dev/app/.next/standalone/apps/web')).toBe('/home/dev/app');
     expect(stripBuildDirs('/home/dev/api/.venv/bin')).toBe('/home/dev/api');
     expect(stripBuildDirs('/home/dev/build/app')).toBe('/home/dev/build/app');
+    expect(stripBuildDirs('C:\\Users\\dev\\shop\\node_modules\\.bin')).toBe('C:\\Users\\dev\\shop');
+    expect(stripBuildDirs('/home/dev/my.next-app/src')).toBe('/home/dev/my.next-app/src');
   });
 });
 

@@ -78,3 +78,13 @@ export function parseCgroupUnit(text: string): { label: string; user: boolean } 
   }
   return null;
 }
+
+/**
+ * Living in a unit's cgroup is not enough to be "supervised": systemd only
+ * restarts a unit's main process, whose parent is init (system units) or the
+ * user's "systemd --user" manager. Everything a service starts (for example
+ * every job a CI runner launches) shares its cgroup but is not restarted.
+ */
+export function isSystemdMainProcess(p: { ppid: number }, parent: { command: string } | undefined): boolean {
+  return p.ppid === 1 || (!!parent && /(^|\/)systemd\s+--user\b/.test(parent.command));
+}

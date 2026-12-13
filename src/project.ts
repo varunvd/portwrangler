@@ -1,6 +1,6 @@
 import { readFile, readdir, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path';
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 
 export type ProjectKind =
   'node' | 'deno' | 'python' | 'rust' | 'go' | 'php' | 'ruby' | 'elixir' | 'java' | 'git';
@@ -56,11 +56,15 @@ const BUILD_DIRS = new Set([
   '.docusaurus',
 ]);
 
-/** Cuts a path at the first build/dependency folder: /a/app/node_modules/x -> /a/app. */
+const BUILD_DIR_RE = new RegExp(
+  `[\\\\/](?:${[...BUILD_DIRS].map((d) => d.replace(/\./g, '\\.')).join('|')})(?=[\\\\/]|$)`,
+);
+
+/** Cuts a path at the first build/dependency folder: /a/app/node_modules/x -> /a/app (either separator). */
 export function stripBuildDirs(path: string): string {
-  const parts = path.split(sep);
-  const idx = parts.findIndex((p, i) => i > 0 && BUILD_DIRS.has(p));
-  return idx > 0 ? parts.slice(0, idx).join(sep) || sep : path;
+  const m = BUILD_DIR_RE.exec(path);
+  if (!m || m.index === 0) return path;
+  return path.slice(0, m.index);
 }
 
 /** Reads `name = "x"` inside a TOML section, without a TOML parser. */
