@@ -1,3 +1,4 @@
+import { isRunning } from '../discovery/alive.js';
 import { processInfo } from '../discovery/index.js';
 import { childrenMap, subtreeOf } from '../discovery/table.js';
 import { run } from '../exec.js';
@@ -122,15 +123,6 @@ export interface StopDeps {
   platform?: NodeJS.Platform;
 }
 
-function defaultAlive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (err) {
-    return (err as NodeJS.ErrnoException).code === 'EPERM';
-  }
-}
-
 async function stopContainer(id: string): Promise<StopResult> {
   try {
     await run('docker', ['stop', id], { timeoutMs: 30_000 });
@@ -154,7 +146,7 @@ export async function executeStop(
   const platform = deps.platform ?? process.platform;
   const verify = deps.verify ?? ((pids: number[]) => processInfo(pids, platform));
   const signal = deps.signal ?? ((pid: number, sig: NodeJS.Signals) => process.kill(pid, sig));
-  const isAlive = deps.isAlive ?? defaultAlive;
+  const isAlive = deps.isAlive ?? ((pid: number) => isRunning(pid, platform));
   const myUid = deps.myUid ?? (typeof process.getuid === 'function' ? process.getuid() : -1);
   const timeoutMs = opts.timeoutMs ?? 5000;
 

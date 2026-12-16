@@ -1,6 +1,8 @@
 /** Pure parsers for Linux /proc files, kept separate so they can be unit-tested anywhere. */
 
 export interface ProcStat {
+  /** One letter: R running, S sleeping, Z zombie (exited, not yet reaped), ... */
+  state: string;
   pid: number;
   comm: string;
   ppid: number;
@@ -27,7 +29,7 @@ export function parseProcStat(text: string): ProcStat | null {
   const stime = Number(f[12]);
   const startTicks = Number(f[19]);
   if ([pid, ppid, utime, stime, startTicks].some((n) => Number.isNaN(n))) return null;
-  return { pid, comm, ppid, cpuTicks: utime + stime, startTicks };
+  return { pid, comm, state: f[0] ?? '?', ppid, cpuTicks: utime + stime, startTicks };
 }
 
 /** Pulls the real uid and VmRSS (bytes) from /proc/<pid>/status. */

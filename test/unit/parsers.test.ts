@@ -194,11 +194,15 @@ describe('/proc (Linux fallback)', () => {
     expect(parseProcStat(fx('linux/proc-pid-stat.txt'))).toEqual({
       pid: 4123,
       comm: 'node (dev) server',
+      state: 'S',
       ppid: 4100,
       cpuTicks: 4521 + 1203,
       startTicks: 1234567,
     });
     expect(parseProcStat('garbage')).toBeNull();
+    expect(
+      parseProcStat('77 (sleep) Z 4123 77 77 0 -1 4227084 0 0 0 0 0 0 0 0 20 0 1 0 9001 0 0')?.state,
+    ).toBe('Z');
   });
 
   it('parses status, cmdline, passwd and boot time', () => {

@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import { accessSync, closeSync, constants, openSync, statSync, writeSync } from 'node:fs';
 import { delimiter, isAbsolute, join, resolve } from 'node:path';
+import { isRunning } from '../discovery/alive.js';
 import { processInfo } from '../discovery/index.js';
 import { waitForPortFree } from '../discovery/port.js';
 import { tildify } from '../format.js';
@@ -224,15 +225,6 @@ export async function spawnDetached(
   }
 }
 
-function alive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 /** Stops the service, waits for its port to free up, starts the command again and remembers it. */
 export async function executeRestart(
   plan: RestartPlan,
@@ -279,7 +271,7 @@ export async function executeRestart(
         name: plan.logName,
         createdAt: Date.now(),
       },
-      (e) => alive(e.pid),
+      (e) => isRunning(e.pid),
     );
   }
   return { status: 'started', pid, logFile };
