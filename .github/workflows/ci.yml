@@ -66,6 +66,8 @@ jobs:
           npm run build
           node bin/portwrangler.js list
           node bin/portwrangler.js list --json | node -e "JSON.parse(require('fs').readFileSync(0,'utf8'))"
+          # Without a terminal, the main command prints the list instead of opening the screen.
+          node bin/portwrangler.js > /dev/null
 
   minimal-linux:
     name: Test in node:22-slim (no ss, no ps, no lsof)

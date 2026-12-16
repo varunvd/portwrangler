@@ -11,12 +11,62 @@ function hours(v: string): number {
   return n;
 }
 
+interface ListOptions {
+  json?: boolean;
+  all?: boolean;
+  docker: boolean;
+  idleHours: number;
+}
+
+async function printList(opts: ListOptions): Promise<void> {
+  const snapshot = await takeSnapshot({ docker: opts.docker });
+  const overview = await buildOverview(snapshot, { idleHours: opts.idleHours });
+  if (opts.json) {
+    const groups = overview.groups.filter((g) => opts.all || !g.hiddenByDefault);
+    process.stdout.write(
+      JSON.stringify(
+        {
+          schemaVersion: 1,
+          generatedAt: new Date(overview.takenAt).toISOString(),
+          platform: overview.platform,
+          docker: overview.docker,
+          groups,
+          warnings: overview.warnings,
+        },
+        null,
+        2,
+      ) + '\n',
+    );
+    return;
+  }
+  process.stdout.write(renderOverview(overview, { all: opts.all }));
+}
+
 const program = new Command();
 
 program
   .name('portwrangler')
   .description('See and control everything running on your localhost ports')
-  .version(VERSION, '-v, --version');
+  .version(VERSION, '-v, --version')
+  // Options given before a subcommand belong to the main screen; "list --all" stays list's own.
+  .enablePositionalOptions()
+  .option('-a, --all', 'include desktop apps and system processes')
+  .option('--no-docker', 'skip Docker containers')
+  .option(
+    '--idle-hours <hours>',
+    'how long a quiet service runs before it counts as forgotten',
+    hours,
+    DEFAULT_IDLE_HOURS,
+  )
+  .action(async (opts: ListOptions) => {
+    // The interactive screen needs a terminal; piped or redirected, print the list instead.
+    if (process.stdout.isTTY && process.stdin.isTTY) {
+      const { runTui } = await import('./tui.js');
+      await runTui({ docker: opts.docker, idleHours: opts.idleHours, all: !!opts.all });
+    } else {
+      await printList(opts);
+    }
+  });
 
 program
   .command('list')
@@ -30,29 +80,7 @@ program
     hours,
     DEFAULT_IDLE_HOURS,
   )
-  .action(async (opts: { json?: boolean; all?: boolean; docker: boolean; idleHours: number }) => {
-    const snapshot = await takeSnapshot({ docker: opts.docker });
-    const overview = await buildOverview(snapshot, { idleHours: opts.idleHours });
-    if (opts.json) {
-      const groups = overview.groups.filter((g) => opts.all || !g.hiddenByDefault);
-      process.stdout.write(
-        JSON.stringify(
-          {
-            schemaVersion: 1,
-            generatedAt: new Date(overview.takenAt).toISOString(),
-            platform: overview.platform,
-            docker: overview.docker,
-            groups,
-            warnings: overview.warnings,
-          },
-          null,
-          2,
-        ) + '\n',
-      );
-      return;
-    }
-    process.stdout.write(renderOverview(overview, { all: opts.all }));
-  });
+  .action(printList);
 
 program.parseAsync(process.argv).catch((err: unknown) => {
   if (err instanceof ToolMissingError) {

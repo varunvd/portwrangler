@@ -192,3 +192,15 @@ export async function snapshotLinux(): Promise<PlatformSnapshot> {
   );
   return { listeners, connections, processes, supervisors, warnings };
 }
+
+/** The environment a process was started with (own processes only). Kept in memory, never written anywhere. */
+export async function readEnviron(pid: number): Promise<Record<string, string> | null> {
+  const text = await readText(`/proc/${pid}/environ`);
+  if (text === null) return null;
+  const env: Record<string, string> = {};
+  for (const pair of text.split('\0')) {
+    const eq = pair.indexOf('=');
+    if (eq > 0) env[pair.slice(0, eq)] = pair.slice(eq + 1);
+  }
+  return env;
+}

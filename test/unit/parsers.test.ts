@@ -34,7 +34,8 @@ describe('address helpers', () => {
     expect(isLocalReachable('192.168.1.10')).toBe(false);
     expect(familyOf('::1')).toBe(6);
     expect(familyOf('::ffff:127.0.0.1')).toBe(4);
-    expect(browserHost('::1')).toBe('[::1]');
+    expect(browserHost('::1')).toBe('localhost');
+    expect(browserHost('127.0.0.2')).toBe('127.0.0.2');
     expect(browserHost('*')).toBe('localhost');
   });
 });

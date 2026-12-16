@@ -37,9 +37,12 @@ export function isLocalReachable(host: string): boolean {
   );
 }
 
-/** Address a browser should use to reach a listener bound to `host`. */
+/**
+ * Address a browser should use to reach a listener bound to `host`. "localhost"
+ * also covers servers bound only to ::1, as dev servers print it and browsers
+ * try both IPv6 and IPv4 for it.
+ */
 export function browserHost(host: string): string {
-  if (host === '::1') return '[::1]';
   if (host.startsWith('127.') && host !== '127.0.0.1') return host;
   return 'localhost';
 }

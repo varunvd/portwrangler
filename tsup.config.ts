@@ -8,7 +8,8 @@ export default defineConfig({
   target: 'node22',
   platform: 'node',
   bundle: true,
-  noExternal: [/.*/],
+  // Bundle every dependency except React DevTools, which Ink only loads when DEV=true and it is installed.
+  noExternal: [/^(?!react-devtools-core$)/],
   external: ['react-devtools-core'],
   splitting: true,
   sourcemap: false,

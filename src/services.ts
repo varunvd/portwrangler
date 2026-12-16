@@ -4,6 +4,7 @@ import { lineageOf, parseCommand, type ParsedCommand } from './lineage.js';
 import { humanDuration } from './format.js';
 import { buildProcessEntries, type PortBinding, type ProcessEntry } from './model.js';
 import { ProjectDetector, type ProjectInfo } from './project.js';
+import { SYSTEM_PATH } from './safety.js';
 import type { ContainerInfo, DockerStatus, ProcessInfo, Snapshot, Supervisor } from './types.js';
 
 /**
@@ -103,7 +104,6 @@ const BUSY_CPU_PERCENT = 2;
 const DOCKER_PROXY =
   /^(com\.docker\.(backend|vpnkit)|vpnkit(-bridge)?|docker-proxy|rootlessport|rootlesskit|gvproxy|orbstack.*|limactl|ssh|qemu-system.*|krunkit|vfkit|podman)$/i;
 
-const SYSTEM_PATH = /^\/(System|sbin|usr\/sbin|usr\/libexec|Library\/Apple|usr\/lib\/systemd|lib\/systemd)\//;
 const APP_PATH =
   /\.app\/Contents\/|^\/snap\/|^\/var\/lib\/flatpak\/|^\/usr\/share\/|^\/opt\/(?!homebrew\/|local\/)/;
 const PACKAGE_SERVICE_PATH =

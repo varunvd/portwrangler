@@ -22,7 +22,7 @@ describe('docker ps parsing', () => {
       image: 'postgres:16-alpine',
       composeProject: 'shop',
       composeService: 'db',
-      composeWorkingDir: '/home/dev/code/shop',
+      composeWorkingDir: '/projects/shop',
       uptimeSec: 3 * 3600,
     });
     expect(containers[0]!.ports).toEqual([
@@ -33,7 +33,7 @@ describe('docker ps parsing', () => {
 
   it('keeps label values that contain commas', () => {
     expect(containers[0]!.labels['com.docker.compose.project.config_files']).toBe(
-      '/home/dev/code/shop/docker-compose.yml,/home/dev/code/shop/docker-compose.override.yml',
+      '/projects/shop/docker-compose.yml,/projects/shop/docker-compose.override.yml',
     );
     expect(parseDockerLabels('a=1,b=x,y,c=')).toEqual({ a: '1', b: 'x,y', c: '' });
     expect(parseDockerLabels('')).toEqual({});
