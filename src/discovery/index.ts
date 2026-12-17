@@ -22,6 +22,17 @@ async function platformSnapshot(platform: NodeJS.Platform): Promise<PlatformSnap
   }
 }
 
+/**
+ * For recording the demo only (see demo/README.md): PORTWRANGLER_DEMO_CLOCK_SHIFT_HOURS makes
+ * every process and container look that many hours older, so stand-in servers started a
+ * minute ago look like the forgotten ones on a real machine. It changes how old things look,
+ * never which process is which: stopping still checks each process's real start time.
+ */
+export function demoClockShiftSec(env: NodeJS.ProcessEnv = process.env): number {
+  const hours = Number(env.PORTWRANGLER_DEMO_CLOCK_SHIFT_HOURS);
+  return Number.isFinite(hours) && hours > 0 && hours <= 24 * 365 ? Math.round(hours * 3600) : 0;
+}
+
 /** Takes one snapshot of listening ports, processes and Docker containers on this machine. */
 export async function takeSnapshot(opts: SnapshotOptions = {}): Promise<Snapshot> {
   const platform = opts.platform ?? process.platform;
@@ -32,6 +43,11 @@ export async function takeSnapshot(opts: SnapshotOptions = {}): Promise<Snapshot
       ? Promise.resolve({ status: 'missing' as const, containers: [] })
       : listContainers(opts.dockerTimeoutMs),
   ]);
+  const shift = demoClockShiftSec();
+  if (shift) {
+    for (const p of base.processes.values()) p.elapsedSec += shift;
+    for (const c of docker.containers) if (c.uptimeSec !== undefined) c.uptimeSec += shift;
+  }
   const warnings = [...base.warnings];
   if ('message' in docker && docker.message) warnings.push(docker.message);
   return {

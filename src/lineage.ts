@@ -262,7 +262,7 @@ export function parseCommand(
     if (NODE_VALUE_FLAGS.has(flag) || (interp === 'python' && (flag === '-X' || flag === '-W'))) i++;
     i++;
   }
-  // macOS ps loses quoting: "/Users/me/Learn German/node_modules/.bin/vite" arrives as two tokens.
+  // macOS ps loses quoting: "/Users/me/side projects/node_modules/.bin/vite" arrives as two tokens.
   // If the script path is broken and a later token holds node_modules, take that one.
   if (argv[i]?.startsWith('/') && !exists(argv[i]!) && !/node_modules[\\/]/.test(argv[i]!)) {
     for (let j = i + 1; j < argv.length && !argv[j]!.startsWith('-'); j++) {

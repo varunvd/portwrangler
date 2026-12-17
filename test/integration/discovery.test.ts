@@ -73,4 +73,18 @@ describe.runIf(supported)('discovery on a real machine', () => {
     await takeSnapshot();
     expect(performance.now() - t0).toBeLessThan(1000);
   });
+
+  it('makes processes look older only when the demo clock shift is set', async () => {
+    const real = (await takeSnapshot({ docker: false })).processes.get(process.pid);
+    process.env.PORTWRANGLER_DEMO_CLOCK_SHIFT_HOURS = '2';
+    try {
+      const shifted = (await takeSnapshot({ docker: false })).processes.get(process.pid);
+      expect(real).toBeDefined();
+      expect(shifted!.elapsedSec - real!.elapsedSec).toBeGreaterThanOrEqual(7200);
+      expect(shifted!.elapsedSec - real!.elapsedSec).toBeLessThan(7200 + 60);
+      expect(shifted!.startedAt).toBe(real!.startedAt);
+    } finally {
+      delete process.env.PORTWRANGLER_DEMO_CLOCK_SHIFT_HOURS;
+    }
+  });
 });

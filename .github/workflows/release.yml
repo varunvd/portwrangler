@@ -32,6 +32,7 @@ jobs:
       id-token: write # trusted publishing (no stored token) and provenance
     outputs:
       mode: ${{ steps.publish.outputs.mode }}
+      version: ${{ steps.check.outputs.version }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -130,3 +131,36 @@ jobs:
           if [ "$MODE" = "stage" ]; then flags+=(--draft); fi
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
             --title "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md" "${flags[@]}"
+
+  install-check:
+    name: Install from npm (${{ matrix.os }})
+    needs: publish
+    # A staged version is not public until it is approved, so there is nothing to install yet.
+    if: needs.publish.outputs.mode == 'publish'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Wait until npm serves the new version
+        env:
+          VERSION: ${{ needs.publish.outputs.version }}
+        run: |
+          for _ in $(seq 1 20); do
+            if [ "$(npm view "portwrangler@$VERSION" version 2>/dev/null)" = "$VERSION" ]; then exit 0; fi
+            sleep 15
+          done
+          echo "::error::npm did not serve portwrangler@$VERSION within 5 minutes."
+          exit 1
+      - name: Run it with npx on a fresh machine, as a new user would
+        env:
+          VERSION: ${{ needs.publish.outputs.version }}
+        working-directory: ${{ runner.temp }}
+        run: |
+          test "$(npx --yes "portwrangler@$VERSION" --version)" = "$VERSION"
+          npx --yes "portwrangler@$VERSION" list --json | node -e 'JSON.parse(require("fs").readFileSync(0, "utf8")); console.log("list --json: valid JSON")'
+          npx --yes "portwrangler@$VERSION" list

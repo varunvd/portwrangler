@@ -1,0 +1,62 @@
+name: Demo
+
+# Records the demo GIF, the video and the Product Hunt screenshots on a fresh runner, where
+# nothing but the staged demo machine is running (see demo/README.md). Run it by hand, then
+# download the "demo" artifact.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  record:
+    name: Record
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Install PortWrangler from the packed package, as a user would
+        run: |
+          npm pack --ignore-scripts --silent
+          npm install --global ./portwrangler-*.tgz
+          portwrangler --version
+      - name: Install VHS
+        uses: charmbracelet/vhs-action@v3
+      - name: Start the demo machine
+        run: |
+          echo "PW_DEMO_ROOT=$RUNNER_TEMP/pw-demo" >> "$GITHUB_ENV"
+          node demo/machine.mjs start --root "$RUNNER_TEMP/pw-demo"
+      - name: What PortWrangler sees
+        env:
+          PORTWRANGLER_DEMO_CLOCK_SHIFT_HOURS: '51'
+        run: HOME="$PW_DEMO_ROOT" portwrangler list --all
+      - name: Record the gallery screenshots
+        run: vhs demo/tapes/gallery.tape
+      - name: Record the 15-second demo
+        run: vhs demo/tapes/demo.tape
+      - name: Start the machine again (the demo stopped part of it)
+        run: |
+          node demo/machine.mjs stop --root "$PW_DEMO_ROOT"
+          rm -rf "$PW_DEMO_ROOT"
+          node demo/machine.mjs start --root "$PW_DEMO_ROOT"
+      - name: Record the Product Hunt video
+        run: vhs demo/tapes/video.tape
+      - name: Stop the demo machine
+        if: always()
+        run: node demo/machine.mjs stop --root "$PW_DEMO_ROOT" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: demo
+          path: |
+            demo/out/*.gif
+            demo/out/*.mp4
+            demo/out/*.png
+          if-no-files-found: warn

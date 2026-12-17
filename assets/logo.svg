@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" width="240" height="240">
+  <title>PortWrangler</title>
+  <defs><clipPath id="tile"><rect width="240" height="240" rx="54"/></clipPath></defs>
+  <rect width="240" height="240" rx="54" fill="#1e1e2e"/>
+  <g clip-path="url(#tile)" fill="none" stroke="#89b4fa" stroke-width="15" stroke-linecap="round">
+    <ellipse cx="104" cy="100" rx="68" ry="52" transform="rotate(-16 104 100)"/>
+    <path d="M153 130 C 174 150, 166 178, 194 190 S 240 204, 262 250"/>
+  </g>
+  <circle cx="153" cy="130" r="13" fill="#89b4fa"/>
+  <circle cx="104" cy="81" r="13" fill="#a6e3a1"/>
+  <circle cx="104" cy="119" r="13" fill="#a6e3a1"/>
+</svg>

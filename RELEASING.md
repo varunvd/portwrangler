@@ -22,6 +22,8 @@ getting the latest stable version.
 4. Publishes with [provenance](https://docs.npmjs.com/generating-provenance-statements), so
    npm shows which commit and workflow built it. Or it stages the release instead (see below).
 5. Creates the GitHub release with the notes from `CHANGELOG.md`.
+6. Installs the published version with `npx` on fresh macOS and Linux machines and runs it,
+   to prove that `npx portwrangler` works for a new user.
 
 ## One-time setup
 

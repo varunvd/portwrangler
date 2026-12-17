@@ -68,14 +68,14 @@ describe('parseCommand', () => {
   });
 
   it('rejoins macOS paths with spaces when they exist', () => {
-    const exists = (p: string) => p === '/Users/dev/Learn German/node_modules/.bin/vite';
-    expect(splitCommand('node /Users/dev/Learn German/node_modules/.bin/vite --port 5174', exists)).toEqual([
+    const exists = (p: string) => p === '/Users/dev/side projects/node_modules/.bin/vite';
+    expect(splitCommand('node /Users/dev/side projects/node_modules/.bin/vite --port 5174', exists)).toEqual([
       'node',
-      '/Users/dev/Learn German/node_modules/.bin/vite',
+      '/Users/dev/side projects/node_modules/.bin/vite',
       '--port',
       '5174',
     ]);
-    expect(pretty('node /Users/dev/Learn German/node_modules/.bin/vite')).toBe('vite');
+    expect(pretty('node /Users/dev/side projects/node_modules/.bin/vite')).toBe('vite');
   });
 
   it('derives tool names from script paths', () => {
