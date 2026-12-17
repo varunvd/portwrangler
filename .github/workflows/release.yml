@@ -1,0 +1,132 @@
+name: Release
+
+# Publishes to npm when a version tag such as v0.2.0 is pushed (`npm version` makes the tag).
+# Nothing is ever published from a branch or a pull request. See RELEASING.md.
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    name: CI
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    name: Publish to npm
+    needs: ci
+    runs-on: ubuntu-latest
+    # To approve every release in GitHub before it is published, add yourself as a
+    # required reviewer of the "npm" environment (Settings → Environments → npm).
+    environment:
+      name: npm
+      url: https://www.npmjs.com/package/portwrangler
+    permissions:
+      contents: read
+      id-token: write # trusted publishing (no stored token) and provenance
+    outputs:
+      mode: ${{ steps.publish.outputs.mode }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          # Node 26 comes with npm 11.21, which has trusted publishing and staged releases.
+          node-version: 26
+          registry-url: https://registry.npmjs.org
+      - name: Check the tag, package.json and CHANGELOG.md agree
+        id: check
+        run: node scripts/release.mjs check "$GITHUB_REF_NAME" "$RUNNER_TEMP/notes.md"
+      - name: Check the tagged commit is on main
+        run: |
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::$GITHUB_REF_NAME is not on main. Releases are made from main only."
+            exit 1
+          fi
+      - name: Check this version is not on npm yet
+        env:
+          VERSION: ${{ steps.check.outputs.version }}
+        run: |
+          if npm view "portwrangler@$VERSION" version 2>/dev/null | grep -qxF "$VERSION"; then
+            echo "::error::portwrangler@$VERSION is already on npm, and npm never lets a version be reused. Release the next version."
+            exit 1
+          fi
+      - name: Check npm is new enough
+        run: |
+          echo "npm $(npm --version)"
+          node -e '
+            const [major, minor] = process.argv[1].split(".").map(Number);
+            if (major < 11 || (major === 11 && minor < 15)) {
+              console.log("::error::npm 11.15 or newer is needed for trusted publishing and staged releases.");
+              process.exit(1);
+            }' "$(npm --version)"
+      - run: npm ci
+      - run: npm run build
+      - name: Check what will be published
+        run: node scripts/check-package.mjs --release
+      - name: Publish
+        id: publish
+        env:
+          # Only needed until trusted publishing is set up on npmjs.com (see RELEASING.md).
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          MODE: ${{ vars.NPM_PUBLISH_MODE }}
+          DIST_TAG: ${{ steps.check.outputs.dist_tag }}
+          VERSION: ${{ steps.check.outputs.version }}
+        # --ignore-scripts: upload exactly the build that was just checked.
+        run: |
+          if [ "$MODE" = "stage" ]; then
+            npm stage publish --provenance --access public --tag "$DIST_TAG" --ignore-scripts
+            echo "mode=stage" >> "$GITHUB_OUTPUT"
+            {
+              echo "### portwrangler@$VERSION is staged on npm, not public yet"
+              echo "Approve it with your 2FA on npmjs.com (portwrangler → Staged Packages) or with \`npm stage approve\`."
+              echo "Then publish the draft GitHub release."
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            npm publish --provenance --access public --tag "$DIST_TAG" --ignore-scripts
+            echo "mode=publish" >> "$GITHUB_OUTPUT"
+            echo "### Published [portwrangler@$VERSION](https://www.npmjs.com/package/portwrangler/v/$VERSION) (dist-tag \`$DIST_TAG\`)" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Explain a refused publish
+        if: failure() && steps.publish.outcome == 'failure'
+        run: |
+          echo "::error::npm refused the release. See the run summary for the usual causes."
+          {
+            echo "### npm refused the release"
+            echo "- **First version:** npm can only set up trusted publishing for a package that exists. Publish the first version from your own machine, or save a granular npm token as the \`NPM_TOKEN\` secret (npm ends direct publishing with tokens on 28 February 2027)."
+            echo "- **Later versions:** the trusted publisher on npmjs.com must name this repository, the workflow \`release.yml\` and the environment \`npm\`, and allow \`npm publish\`. Or set the repository variable \`NPM_PUBLISH_MODE\` to \`stage\` and approve each release on npmjs.com."
+            echo "- Details: RELEASING.md."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  github-release:
+    name: GitHub release
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - name: Create the release with the notes from CHANGELOG.md
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODE: ${{ needs.publish.outputs.mode }}
+        run: |
+          node scripts/release.mjs check "$GITHUB_REF_NAME" "$RUNNER_TEMP/notes.md"
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "The release $GITHUB_REF_NAME already exists."
+            exit 0
+          fi
+          flags=()
+          case "$GITHUB_REF_NAME" in *-*) flags+=(--prerelease) ;; esac
+          # A staged version is not public until it is approved on npm, so its release starts as a draft.
+          if [ "$MODE" = "stage" ]; then flags+=(--draft); fi
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md" "${flags[@]}"

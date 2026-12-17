@@ -45,7 +45,11 @@
     "test": "vitest run",
     "test:unit": "vitest run test/unit",
     "test:integration": "vitest run test/integration",
-    "prepare": "node -e \"try{require('child_process').execSync('git config core.hooksPath .githooks',{stdio:'ignore'})}catch{}\""
+    "check:package": "node scripts/check-package.mjs",
+    "prepare": "node -e \"try{require('child_process').execSync('git config core.hooksPath .githooks',{stdio:'ignore'})}catch{}\"",
+    "prepack": "npm run build",
+    "preversion": "node scripts/release.mjs ready && npm run lint && npm run typecheck && npm test",
+    "version": "node scripts/release.mjs changelog && git add CHANGELOG.md"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
