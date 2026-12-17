@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { isPrivilegeEscalation } from './safety.js';
 
 export class ToolMissingError extends Error {
   constructor(
@@ -30,6 +31,7 @@ export interface RunOptions {
  */
 export function run(file: string, args: string[], opts: RunOptions = {}): Promise<RunResult> {
   const { timeoutMs = 5000, okCodes = [0], hint = '' } = opts;
+  if (isPrivilegeEscalation([file])) return Promise.reject(new Error(`PortWrangler never runs ${file}.`));
   return new Promise((resolve, reject) => {
     execFile(
       file,

@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import { closeSync, openSync, readSync, statSync } from 'node:fs';
+import { isContainerId } from '../safety.js';
 
 export type LogSource =
   { kind: 'docker'; id: string; name: string } | { kind: 'file'; path: string; name: string };
@@ -17,6 +18,10 @@ export function followLogs(
   onEnd: (message: string) => void = () => {},
 ): LogFollower {
   if (src.kind === 'docker') {
+    if (!isContainerId(src.id)) {
+      onEnd(`"${src.id}" is not a container id.`);
+      return { stop: () => {} };
+    }
     const child = spawn('docker', ['logs', '--follow', '--tail', '300', src.id], {
       stdio: ['ignore', 'pipe', 'pipe'],
       windowsHide: true,

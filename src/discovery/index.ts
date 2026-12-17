@@ -55,6 +55,8 @@ export async function processInfo(
       return (await import('./darwin.js')).darwinProcessInfo(pids);
     case 'linux':
       return (await import('./linux.js')).linuxProcessInfo(pids);
+    case 'win32':
+      return (await import('./win32.js')).win32ProcessInfo(pids);
     default:
       return new Map();
   }

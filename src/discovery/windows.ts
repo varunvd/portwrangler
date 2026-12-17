@@ -41,6 +41,7 @@ export function parseTasklist(text: string): Map<number, ProcessInfo> {
     const pid = Number(cells[1]);
     if (Number.isNaN(pid)) continue;
     const memKb = Number((cells[4] ?? '').replace(/\D/g, '')) || 0;
+    const session = Number(cells[3]);
     out.set(pid, {
       pid,
       ppid: 0,
@@ -52,6 +53,7 @@ export function parseTasklist(text: string): Map<number, ProcessInfo> {
       cpuTimeSec: 0,
       startedAt: '',
       command: cells[0] ?? '',
+      ...(Number.isInteger(session) ? { session } : {}),
     });
   }
   return out;

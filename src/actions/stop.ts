@@ -3,7 +3,15 @@ import { processInfo } from '../discovery/index.js';
 import { childrenMap, subtreeOf } from '../discovery/table.js';
 import { run } from '../exec.js';
 import { humanBytes } from '../format.js';
-import { identityOf, protectedReason, sameProcess, selfAndAncestors, type Identity } from '../safety.js';
+import {
+  identityOf,
+  isContainerId,
+  protectedReason,
+  safeKill,
+  sameProcess,
+  selfAndAncestors,
+  type Identity,
+} from '../safety.js';
 import type { Service } from '../services.js';
 import type { ProcessInfo, Snapshot, Supervisor } from '../types.js';
 
@@ -121,11 +129,14 @@ export interface StopDeps {
   isAlive?: (pid: number) => boolean;
   myUid?: number;
   platform?: NodeJS.Platform;
+  /** Runs docker and taskkill (tests pass a fake). */
+  run?: (file: string, args: string[], opts: { timeoutMs: number }) => Promise<unknown>;
 }
 
-async function stopContainer(id: string): Promise<StopResult> {
+async function stopContainer(id: string, runTool: NonNullable<StopDeps['run']>): Promise<StopResult> {
+  if (!isContainerId(id)) return { status: 'failed', reason: `"${id}" is not a container id.` };
   try {
-    await run('docker', ['stop', id], { timeoutMs: 30_000 });
+    await runTool('docker', ['stop', id], { timeoutMs: 30_000 });
     return { status: 'stopped' };
   } catch (err) {
     return { status: 'failed', reason: err instanceof Error ? err.message : String(err) };
@@ -142,23 +153,14 @@ export async function executeStop(
   opts: { force?: boolean; timeoutMs?: number } = {},
   deps: StopDeps = {},
 ): Promise<StopResult> {
-  if (plan.kind === 'container') return stopContainer(plan.containerId!);
+  const runTool = deps.run ?? run;
+  if (plan.kind === 'container') return stopContainer(plan.containerId ?? '', runTool);
   const platform = deps.platform ?? process.platform;
   const verify = deps.verify ?? ((pids: number[]) => processInfo(pids, platform));
-  const signal = deps.signal ?? ((pid: number, sig: NodeJS.Signals) => process.kill(pid, sig));
+  const signal = deps.signal ?? safeKill;
   const isAlive = deps.isAlive ?? ((pid: number) => isRunning(pid, platform));
   const myUid = deps.myUid ?? (typeof process.getuid === 'function' ? process.getuid() : -1);
   const timeoutMs = opts.timeoutMs ?? 5000;
-
-  if (platform === 'win32') {
-    try {
-      const args = ['/PID', String(plan.rootPid), '/T', ...(opts.force ? ['/F'] : [])];
-      await run('taskkill', args, { timeoutMs: 15_000 });
-      return { status: 'stopped' };
-    } catch (err) {
-      return { status: 'failed', reason: err instanceof Error ? err.message : String(err) };
-    }
-  }
 
   const fresh = await verify(plan.targets.map((t) => t.pid));
   const root = plan.targets.find((t) => t.pid === plan.rootPid);
@@ -176,6 +178,21 @@ export async function executeStop(
     return sameProcess(t, f) && (myUid < 0 || f!.uid === myUid);
   });
   if (live.length === 0) return { status: 'stopped' };
+
+  if (platform === 'win32') {
+    // taskkill ends the process and the processes it started (/T), as Windows knows them.
+    const target = live.find((t) => t.pid === plan.rootPid) ?? live[0]!;
+    if (target.pid <= 4 || target.pid === process.pid || target.pid === process.ppid) {
+      return { status: 'failed', reason: `PortWrangler never stops pid ${target.pid}.` };
+    }
+    try {
+      const args = ['/PID', String(target.pid), '/T', ...(opts.force ? ['/F'] : [])];
+      await runTool('taskkill', args, { timeoutMs: 15_000 });
+      return { status: 'stopped' };
+    } catch (err) {
+      return { status: 'failed', reason: err instanceof Error ? err.message : String(err) };
+    }
+  }
 
   const send = (targets: Identity[], sig: NodeJS.Signals) => {
     for (const t of targets) {

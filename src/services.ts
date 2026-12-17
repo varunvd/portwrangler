@@ -4,7 +4,7 @@ import { lineageOf, parseCommand, type ParsedCommand } from './lineage.js';
 import { humanDuration } from './format.js';
 import { buildProcessEntries, type PortBinding, type ProcessEntry } from './model.js';
 import { ProjectDetector, type ProjectInfo } from './project.js';
-import { SYSTEM_PATH } from './safety.js';
+import { SYSTEM_PATH, windowsSystemReason } from './safety.js';
 import type { ContainerInfo, DockerStatus, ProcessInfo, Snapshot, Supervisor } from './types.js';
 
 /**
@@ -282,10 +282,12 @@ export async function buildOverview(snapshot: Snapshot, opts: OverviewOptions = 
       svc.category = 'system';
       svc.actionable = false;
       svc.readOnlyReason = `Owned by ${proc.user || `uid ${proc.uid}`}; PortWrangler only acts on your own processes.`;
-    } else if (proc.pid <= 1 || SYSTEM_PATH.test(exePath)) {
+    } else if (proc.pid <= 1 || SYSTEM_PATH.test(exePath) || windowsSystemReason(proc)) {
       svc.category = 'system';
       svc.actionable = false;
-      svc.readOnlyReason = 'Part of the operating system.';
+      svc.readOnlyReason = windowsSystemReason(proc)
+        ? 'Part of Windows (a system process or service).'
+        : 'Part of the operating system.';
     } else if (APP_PATH.test(exePath) && !listenerParsed.interpreter) {
       svc.category = 'app';
     } else if (supervisor) {

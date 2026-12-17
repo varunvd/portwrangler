@@ -41,6 +41,8 @@ export interface AppProps {
   options?: Partial<RowOptions>;
   /** A fixed size (used by tests); otherwise the terminal's size. */
   size?: { columns: number; rows: number };
+  /** Resolves to a newer version on npm, if the user turned the update check on. */
+  checkUpdate?: () => Promise<string | null>;
 }
 
 function message(err: unknown): string {
@@ -105,7 +107,12 @@ function HelpView({ width, height }: { width: number; height: number }) {
     ...HELP.map(([k, d]): Line => [{ text: `  ${k.padEnd(26)}`, color: 'cyan' }, { text: d }]),
     [],
     [{ text: 'Nothing is ever stopped without asking. Other users’ and system processes are read-only.' }],
-    [{ text: 'PortWrangler never uses sudo and makes no network calls except opening your localhost URLs.' }],
+    [{ text: 'PortWrangler never uses sudo and makes no network calls except opening your localhost URLs' }],
+    [
+      {
+        text: '(and, only if you turn it on, a daily npm version check: portwrangler config update-check on).',
+      },
+    ],
     [],
     [{ text: 'Press any key to go back.', color: 'gray' }],
   ];
@@ -202,7 +209,7 @@ function LogsView(props: {
   );
 }
 
-export function App({ actions, initial, refreshMs = 2000, options, size }: AppProps) {
+export function App({ actions, initial, refreshMs = 2000, options, size, checkUpdate }: AppProps) {
   const { exit } = useApp();
   const win = useWindowSize();
   // One column spare: some terminals wrap a line that fills the last column.
@@ -225,6 +232,17 @@ export function App({ actions, initial, refreshMs = 2000, options, size }: AppPr
   );
   const lastIndex = useRef(0);
   const topRef = useRef(0);
+  const [update, setUpdate] = useState<string | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    checkUpdate?.()
+      .then((v) => live && setUpdate(v))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [checkUpdate]);
 
   const refresh = useCallback(async () => {
     try {
@@ -596,8 +614,13 @@ export function App({ actions, initial, refreshMs = 2000, options, size }: AppPr
     opts.showAll ? 'showing all' : '',
   ].filter(Boolean);
   const right = `${flags.join(' · ')}${flags.length ? '   ' : ''}? help `;
+  const newer = update ? `${update} available   ` : '';
   const used = header.reduce((n, s) => n + s.text.length, 0);
-  header.push({ text: ' '.repeat(Math.max(1, width - used - right.length)) }, { text: right, color: 'gray' });
+  header.push(
+    { text: ' '.repeat(Math.max(1, width - used - newer.length - right.length)) },
+    { text: newer, color: 'green' },
+    { text: right, color: 'gray' },
+  );
 
   const top = scrollFor(selected, topRef.current, listHeight, rows.length);
   topRef.current = top;

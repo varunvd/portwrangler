@@ -44,6 +44,8 @@ export interface ProcessInfo {
   exe?: string;
   /** Working directory, when visible to the current user. */
   cwd?: string;
+  /** Windows session number (0 is the services session). */
+  session?: number;
 }
 
 /** Something that restarts a process by itself if it dies. */

@@ -14,6 +14,7 @@ import { portsUnder } from '../discovery/ports-under.js';
 import { c, tildify } from '../format.js';
 import { ProjectDetector } from '../project.js';
 import { describeService, servicesOnPort } from '../render/port.js';
+import { isPrivilegeEscalation } from '../safety.js';
 import { addManaged, logFileFor, removeManaged } from '../state.js';
 import { loadView } from '../ui/actions.js';
 
@@ -305,6 +306,10 @@ export async function runCommand(argv: string[], opts: RunOptions): Promise<numb
   }
   if (argv.length === 0) {
     say('Nothing to run. Example: portwrangler run -- npm run dev');
+    return 1;
+  }
+  if (isPrivilegeEscalation(argv)) {
+    say(`PortWrangler never runs commands with ${argv[0]}. Run it yourself if you need to.`);
     return 1;
   }
   const cwd = opts.cwd ?? process.cwd();

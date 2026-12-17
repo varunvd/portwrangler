@@ -6,6 +6,7 @@ import { processInfo } from '../discovery/index.js';
 import { waitForPortFree } from '../discovery/port.js';
 import { tildify } from '../format.js';
 import { isWorkerLike, splitCommand } from '../lineage.js';
+import { isContainerId, isPrivilegeEscalation } from '../safety.js';
 import type { Service } from '../services.js';
 import { addManaged, findManaged, logFileFor } from '../state.js';
 import type { Snapshot } from '../types.js';
@@ -149,6 +150,9 @@ export async function planRestart(
     cwd = root.cwd;
     source = 'captured';
   }
+  if (isPrivilegeEscalation(argv)) {
+    return { ok: false, reason: `It was started with ${argv[0]}, and PortWrangler never runs ${argv[0]}.` };
+  }
   if (!resolveExecutable(argv[0] ?? '', cwd)) {
     return {
       ok: false,
@@ -209,6 +213,7 @@ export async function spawnDetached(
   logFile: string,
   header: string,
 ): Promise<number> {
+  if (isPrivilegeEscalation(argv)) throw new Error(`PortWrangler never runs ${argv[0]}.`);
   const fd = openSync(logFile, 'a', 0o600);
   try {
     writeSync(fd, header);
@@ -233,6 +238,9 @@ export async function executeRestart(
 ): Promise<RestartResult> {
   if (plan.kind === 'container') {
     const { run } = await import('../exec.js');
+    if (!isContainerId(plan.containerId ?? '')) {
+      return { status: 'failed', reason: `"${plan.containerId}" is not a container id.` };
+    }
     try {
       await run('docker', ['restart', plan.containerId!], { timeoutMs: 60_000 });
       return { status: 'restarted' };

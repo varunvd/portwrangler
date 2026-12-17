@@ -298,3 +298,35 @@ describe('the interactive screen', () => {
     check();
   });
 });
+
+describe('the update notice', () => {
+  it('shows a newer version only when the (opt-in) check finds one', async () => {
+    const { view } = machine();
+    const actions = fakeActions(view);
+    const found = render(
+      <App
+        actions={actions}
+        initial={view}
+        refreshMs={0}
+        size={{ columns: 101, rows: 24 }}
+        checkUpdate={async () => '0.2.0'}
+      />,
+    );
+    await tick();
+    expect(found.lastFrame()!.split('\n')[0]).toMatch(/0\.2\.0 available\s+\? help/);
+    found.unmount();
+
+    const none = render(
+      <App
+        actions={actions}
+        initial={view}
+        refreshMs={0}
+        size={{ columns: 101, rows: 24 }}
+        checkUpdate={async () => null}
+      />,
+    );
+    await tick();
+    expect(none.lastFrame()).not.toContain('available');
+    none.unmount();
+  });
+});

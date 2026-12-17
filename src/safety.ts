@@ -23,9 +23,10 @@ export interface SafetyContext {
   selfPids: Set<number>;
 }
 
-/** PortWrangler's pid plus every ancestor in `table`. */
+/** PortWrangler's pid plus every ancestor in `table` (and its parent, even where the table has no parents). */
 export function selfAndAncestors(table: Map<number, ProcessInfo>, pid = process.pid): Set<number> {
   const out = new Set<number>([pid]);
+  if (pid === process.pid && process.ppid > 0) out.add(process.ppid);
   let cur = table.get(pid);
   while (cur && cur.ppid > 1 && !out.has(cur.ppid)) {
     out.add(cur.ppid);
@@ -41,6 +42,8 @@ export function selfAndAncestors(table: Map<number, ProcessInfo>, pid = process.
  */
 export function protectedReason(p: ProcessInfo, ctx: SafetyContext): string | null {
   if (p.pid <= 1) return 'it is the system init process';
+  const windows = windowsSystemReason(p);
+  if (windows) return windows;
   if (ctx.selfPids.has(p.pid)) return 'it is PortWrangler itself or the terminal running it';
   if (ctx.myUid >= 0 && p.uid !== ctx.myUid) {
     return `it belongs to ${p.user || `uid ${p.uid}`}, and PortWrangler only stops your own processes (it never uses sudo)`;
@@ -50,9 +53,48 @@ export function protectedReason(p: ProcessInfo, ctx: SafetyContext): string | nu
   return null;
 }
 
-/** True when `fresh` is the same process that was recorded as `before` (same pid, start time and owner). */
+/**
+ * Windows processes PortWrangler never touches: the System process and
+ * everything in session 0, where Windows runs its services.
+ */
+export function windowsSystemReason(p: ProcessInfo): string | null {
+  if (p.session === undefined) return null;
+  if (p.pid <= 4) return 'it is part of Windows';
+  if (p.session === 0) return 'it is a Windows service (it runs in session 0)';
+  return null;
+}
+
+/**
+ * True when `fresh` is the same process that was recorded as `before`: same
+ * pid, start time and owner. Windows gives no start time cheaply, so there the
+ * program name must match instead.
+ */
 export function sameProcess(before: Identity, fresh: ProcessInfo | undefined): boolean {
-  return (
-    !!fresh && fresh.pid === before.pid && fresh.startedAt === before.startedAt && fresh.uid === before.uid
-  );
+  if (!fresh || fresh.pid !== before.pid || fresh.uid !== before.uid) return false;
+  return before.startedAt ? fresh.startedAt === before.startedAt : fresh.command === before.command;
+}
+
+/**
+ * The only way PortWrangler sends a signal. Refuses pid 0 and 1, negative pids
+ * (whole process groups), PortWrangler itself and the process that started it,
+ * whatever the caller decided.
+ */
+export function safeKill(pid: number, signal: NodeJS.Signals): void {
+  if (!Number.isSafeInteger(pid) || pid <= 1 || pid === process.pid || pid === process.ppid) {
+    throw new Error(`PortWrangler never signals pid ${pid}.`);
+  }
+  process.kill(pid, signal);
+}
+
+const ESCALATION = /^(sudo|doas|pkexec|su|runas|gsudo)(\.exe)?$/i;
+
+/** True for a command that gains other privileges (sudo and friends). PortWrangler never runs one. */
+export function isPrivilegeEscalation(argv: readonly string[]): boolean {
+  const program = (argv[0] ?? '').split(/[\\/]/).pop() ?? '';
+  return ESCALATION.test(program);
+}
+
+/** A container id as `docker ps --no-trunc` prints it. Nothing else is ever passed to docker. */
+export function isContainerId(id: string): boolean {
+  return /^[0-9a-f]{12,64}$/.test(id);
 }
