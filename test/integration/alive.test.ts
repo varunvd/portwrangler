@@ -10,7 +10,7 @@ describe('isRunning', () => {
     expect(isRunning(child.pid!)).toBe(false);
   });
 
-  it.skipIf(process.platform !== 'linux')(
+  it.skipIf(process.platform !== 'linux' && process.platform !== 'darwin')(
     'treats an exited but unreaped process (a zombie) as gone',
     async () => {
       // "sleep 0" exits at once; its parent then becomes "sleep 5", which never reaps it.

@@ -139,3 +139,13 @@ export function totals(overview: Overview, showAll: boolean): Totals {
       .reduce((n, g) => n + g.services.length, 0),
   };
 }
+
+/** Probably-forgotten services, the ones using the most memory first. */
+export function forgottenServices(view: View): Service[] {
+  return view.overview.services
+    .filter((s) => s.forgotten)
+    .sort(
+      (a, b) =>
+        (b.memoryBytes ?? 0) - (a.memoryBytes ?? 0) || (a.ports[0]?.port ?? 0) - (b.ports[0]?.port ?? 0),
+    );
+}

@@ -1,5 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
-import { executeStop, planStop, supervisorHint, type StopDeps } from '../../src/actions/stop.js';
+import {
+  executeStop,
+  executeStops,
+  freedBytes,
+  planStop,
+  stopSummary,
+  supervisorHint,
+  type StopDeps,
+  type StopPlan,
+  type StopResult,
+} from '../../src/actions/stop.js';
 import { protectedReason, sameProcess, selfAndAncestors } from '../../src/safety.js';
 import type { ProcessInfo } from '../../src/types.js';
 import { ME, bind, machine, proc, snapshot, svc } from '../helpers/fakes.js';
@@ -200,5 +210,49 @@ describe('executeStop', () => {
     const signal = vi.fn();
     expect(await executeStop(plan(), {}, { ...os.deps, signal })).toEqual({ status: 'stopped' });
     expect(signal).not.toHaveBeenCalled();
+  });
+});
+
+describe('stopping several at once', () => {
+  const { services, snap } = machine();
+  const planFor = (id: string) => {
+    const res = planStop(
+      services.find((s) => s.id === id)!,
+      snap,
+      services,
+    );
+    if (!res.ok) throw new Error('expected a plan');
+    return res.plan;
+  };
+
+  it('summarises a plan in one sentence', () => {
+    expect(stopSummary(planFor('pid:4100'))).toBe(
+      'Stopping it ends 2 processes (about 100 MB), including "npm run dev" (pid 4000) that started it.',
+    );
+    expect(stopSummary(planFor('pid:5000'))).toBe('Stopping it ends 1 process (about 50 MB).');
+    expect(stopSummary(planFor('container:abc123def456'))).toBe('Stopping it runs: docker stop shop-db-1');
+  });
+
+  it('stops plans that share a launcher once, and counts their memory once', async () => {
+    const a = planFor('pid:4100');
+    const b = { ...a, service: services.find((s) => s.id === 'pid:4200')! }; // same launcher tree
+    const c = planFor('pid:5000');
+    const stop = vi.fn(async (): Promise<StopResult> => ({ status: 'stopped' }));
+    const seen: string[] = [];
+    const outcomes = await executeStops([a, b, c], stop, (p) => seen.push(p.service.id));
+    expect(stop).toHaveBeenCalledTimes(2);
+    expect(outcomes.map((o) => o.result.status)).toEqual(['stopped', 'stopped', 'stopped']);
+    expect(seen.sort()).toEqual(['pid:4100', 'pid:4200', 'pid:5000']);
+    expect(freedBytes(outcomes)).toBe(150 * 1024 * 1024);
+  });
+
+  it('reports a failed stop without stopping the others', async () => {
+    const stop = vi.fn(async (plan: StopPlan): Promise<StopResult> => {
+      if (plan.service.id === 'pid:5000') throw new Error('boom');
+      return { status: 'stopped' };
+    });
+    const outcomes = await executeStops([planFor('pid:4100'), planFor('pid:5000')], stop);
+    expect(outcomes[1]!.result).toEqual({ status: 'failed', reason: 'boom' });
+    expect(freedBytes(outcomes)).toBe(100 * 1024 * 1024);
   });
 });

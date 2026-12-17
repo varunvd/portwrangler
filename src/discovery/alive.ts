@@ -1,11 +1,12 @@
+import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { parseProcStat } from './procfs.js';
 
 /**
  * True while `pid` exists and has not exited. A process that exited but was not
  * yet reaped by its parent (a zombie) counts as gone: it holds no ports or
- * memory, and in a container whose init never reaps it would otherwise look
- * alive forever.
+ * memory, and when its parent never reaps it (a container whose init does not,
+ * or a script that started it and is busy) it would otherwise look alive forever.
  */
 export function isRunning(pid: number, platform: NodeJS.Platform = process.platform): boolean {
   try {
@@ -20,6 +21,18 @@ export function isRunning(pid: number, platform: NodeJS.Platform = process.platf
       if (stat && (stat.state === 'Z' || stat.state === 'X')) return false;
     } catch {
       return false; // exited between the two checks
+    }
+  } else if (platform === 'darwin') {
+    try {
+      const stat = execFileSync('ps', ['-o', 'stat=', '-p', String(pid)], {
+        encoding: 'utf8',
+        timeout: 2000,
+        stdio: ['ignore', 'pipe', 'ignore'],
+      }).trim();
+      if (stat.startsWith('Z')) return false;
+    } catch (err) {
+      // ps exits with 1 when there is no such process. If ps itself failed, trust kill(0).
+      if ((err as { status?: number }).status === 1) return false;
     }
   }
   return true;

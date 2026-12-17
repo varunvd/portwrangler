@@ -80,6 +80,13 @@ export function addManaged(entry: ManagedEntry, isAlive: (e: ManagedEntry) => bo
   writeRegistry([...kept, entry]);
 }
 
+/** Forgets a process (it exited). */
+export function removeManaged(pid: number): void {
+  const entries = readRegistry();
+  const kept = entries.filter((e) => e.pid !== pid);
+  if (kept.length !== entries.length) writeRegistry(kept);
+}
+
 /** Finds the registry entry for a running process, matching pid and start time. */
 export function findManaged(pid: number, startedAt: string | undefined): ManagedEntry | undefined {
   if (!startedAt) return undefined;

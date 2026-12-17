@@ -207,3 +207,68 @@ export async function executeStop(
   }
   return remaining.length ? { status: 'still-running', remaining } : { status: 'stopped' };
 }
+
+/**
+ * One sentence on what stopping does, for places that show the service just
+ * above it: 'Stopping it ends 2 processes (about 300 MB), including "npm run
+ * dev" (pid 4000) that started it.'
+ */
+export function stopSummary(plan: StopPlan): string {
+  const svc = plan.service;
+  if (plan.kind === 'container')
+    return `Stopping it runs: docker stop ${svc.container?.name ?? plan.containerId}`;
+  const n = plan.targets.length;
+  const parts = [
+    `Stopping it ends ${n} process${n === 1 ? '' : 'es'}${plan.freesBytes ? ` (about ${humanBytes(plan.freesBytes)})` : ''}`,
+  ];
+  if (plan.rootPid !== undefined && plan.rootPid !== svc.pid && svc.launcher) {
+    parts.push(`including "${svc.launcher.pretty}" (pid ${plan.rootPid}) that started it`);
+  }
+  if (plan.alsoStops.length) {
+    parts.push(`and ${plan.alsoStops.map((o) => `${ports(o)} ${o.name}`).join(', ')}, started with it`);
+  }
+  return `${parts.join(', ')}.`;
+}
+
+/** Identifies what a plan signals, so plans that share a launcher or container run once. */
+export function stopKey(plan: StopPlan): string {
+  return plan.containerId
+    ? `container:${plan.containerId}`
+    : `pid:${plan.rootPid ?? plan.targets[0]?.pid ?? '?'}`;
+}
+
+/**
+ * Runs several stop plans at the same time. Plans that stop the same process
+ * tree or container share one stop. `onResult` reports each plan as it ends.
+ */
+export async function executeStops(
+  plans: StopPlan[],
+  stop: (plan: StopPlan) => Promise<StopResult>,
+  onResult?: (plan: StopPlan, result: StopResult) => void,
+): Promise<{ plan: StopPlan; result: StopResult }[]> {
+  const running = new Map<string, Promise<StopResult>>();
+  return Promise.all(
+    plans.map(async (plan) => {
+      const key = stopKey(plan);
+      let pending = running.get(key);
+      if (!pending) {
+        pending = stop(plan).catch((err: unknown): StopResult => ({
+          status: 'failed',
+          reason: err instanceof Error ? err.message : String(err),
+        }));
+        running.set(key, pending);
+      }
+      const result = await pending;
+      onResult?.(plan, result);
+      return { plan, result };
+    }),
+  );
+}
+
+/** Memory freed by the plans that stopped, counting a shared launcher once. */
+export function freedBytes(outcomes: { plan: StopPlan; result: StopResult }[]): number {
+  const counted = new Map<string, number>();
+  for (const o of outcomes)
+    if (o.result.status === 'stopped') counted.set(stopKey(o.plan), o.plan.freesBytes);
+  return [...counted.values()].reduce((a, b) => a + b, 0);
+}
