@@ -1,7 +1,7 @@
 import { Box, Text, render, useApp, useInput, useWindowSize, type RenderOptions } from 'ink';
 import { useEffect, useMemo, useState } from 'react';
 import { executeStops, freedBytes, wouldFree, type StopPlan, type StopResult } from '../actions/stop.js';
-import { humanBytes, humanDuration, truncate } from '../format.js';
+import { humanBytes, humanDuration, sentence, truncate } from '../format.js';
 import { groupTitle } from '../render/text.js';
 import type { Service } from '../services.js';
 import type { Actions } from './actions.js';
@@ -170,6 +170,7 @@ export function CleanApp({ actions, view, autoForce, size }: CleanProps) {
     const s = summarize(outcomes, refusedCount);
     return (
       <Box flexDirection="column" width={width}>
+        {header}
         {outcomes.map((o, i) => (
           <Text key={i} wrap="truncate-end" color={o.result.status === 'stopped' ? 'green' : 'red'}>
             {resultText(o)}
@@ -266,7 +267,8 @@ export function CleanApp({ actions, view, autoForce, size }: CleanProps) {
         );
       })}
       <Text wrap="truncate-end" color="yellow">
-        {current?.forgotten ? `  ${current.name}: ${current.forgotten.reason}` : ' '}
+        {/* The highlighted row names the service, so the reason gets the whole line. */}
+        {current?.forgotten ? `  ⚠ ${sentence(current.forgotten.reason)}` : ' '}
       </Text>
       <Text wrap="truncate-end">
         <Text bold>

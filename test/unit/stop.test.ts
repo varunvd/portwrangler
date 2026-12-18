@@ -268,14 +268,17 @@ describe('stopping several at once', () => {
       ['pid:4200', { ok: true, plan: { ...a, service: byId('pid:4200') } }], // same launcher tree
       ['pid:5000', { ok: true, plan: planFor('pid:5000') }],
       ['pid:6000', planStop(byId('pid:6000'), snap, services)], // kept running by launchd: not stopped
+      ['container:abc123def456', planStop(byId('container:abc123def456'), snap, services)],
     ]);
-    const res = wouldFree(['pid:4100', 'pid:4200', 'pid:5000', 'pid:6000'].map(byId), (s) =>
-      plans.get(s.id)!,
+    const res = wouldFree(
+      ['pid:4100', 'pid:4200', 'pid:5000', 'pid:6000', 'container:abc123def456'].map(byId),
+      (s) => plans.get(s.id)!,
     );
     expect(plans.get('pid:6000')!.ok).toBe(false);
     expect(res.each.get('pid:4100')).toBe(350 * MB);
     expect(res.each.get('pid:4200')).toBe(350 * MB);
     expect(res.each.get('pid:6000')).toBe(10 * MB); // its own memory
+    expect(res.each.has('container:abc123def456')).toBe(false); // not measured: no figure, not 0
     expect(res.total).toBe((350 + 80 + 10) * MB);
   });
 });

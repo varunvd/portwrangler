@@ -224,6 +224,11 @@ export function toolFromScript(script: string): string {
   return base(norm);
 }
 
+/** Whether an executable is a script interpreter (node, python, ...), whatever its process now calls itself. */
+export function isInterpreterPath(exe: string): boolean {
+  return INTERPRETER.test(stripExt(base(exe)).toLowerCase());
+}
+
 export function parseCommand(
   command: string,
   argvKnown?: string[],

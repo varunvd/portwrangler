@@ -68,8 +68,10 @@ describe('the clean screen', () => {
     expect(f).toContain('3 probably forgotten · 280 MB');
     expect(f).toMatch(/› \[x\] :6006\s+storybook dev -p 6006\s+shop-frontend \(main\)\s+200 MB\s+1h 56m/);
     expect(f).toMatch(/\[x\] :8000\s+uvicorn app:app --port 8000\s+orders-api \(feature\/x\)\s+80 MB\s+9d/);
-    expect(f).toMatch(/\[x\] :5432\s+db \(docker: postgres\)/);
-    expect(f).toContain('storybook dev -p 6006: running 1h 56m, no open connections');
+    // Docker does not report a container's memory here: no figure, rather than "0 KB".
+    expect(f).toMatch(/\[x\] :5432\s+db \(docker: postgres\)\s+\S.*\S\s+3h$/m);
+    expect(f).not.toContain('0 KB');
+    expect(f).toContain('⚠ Running 1h 56m, no open connections.');
     expect(f).toContain('3 selected · about 280 MB');
     expect(f).not.toContain('next dev'); // in use
     expect(f).not.toContain('redis'); // not forgotten
@@ -133,6 +135,8 @@ describe('the clean screen', () => {
       ['container:abc123def456', false],
     ]);
     const last = final();
+    // The header stays, so the screen does not jump when the stops are done.
+    expect(last).toContain('PortWrangler clean  3 probably forgotten · 280 MB');
     expect(last).toContain('✓ storybook dev -p 6006');
     expect(last).toContain('✓ db (docker: postgres)');
     expect(last).toContain('Stopped 3 of 3, about 280 MB freed.');

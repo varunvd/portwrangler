@@ -14,7 +14,9 @@ GitHub runner where nothing else is running. [`machine.mjs`](machine.mjs) sets t
 - Stand-in dev servers started the usual way (`npm run dev`, `npm run storybook`,
   `uvicorn ...`, `hugo server`, `node server.js`). [`stand-in.cjs`](stand-in.cjs) and
   [`stand-in.py`](stand-in.py) listen on the port and hold about as much memory as the real
-  tools do, so PortWrangler sees real processes, ports and memory use.
+  tools do, so PortWrangler sees real processes, ports and memory use. hugo is a single
+  binary rather than a Node.js script, so its stand-in also takes hugo's command line as its
+  process title.
 - Two Docker containers from `shop-api/compose.yaml` (redis and a mail catcher).
 - A visitor ([`visitor.cjs`](visitor.cjs)) that keeps connections open to the servers that are
   "in use", the way a browser tab or an app does. The others have no connections.
@@ -38,7 +40,10 @@ artifact:
 | `gallery-4-clean.png`    | 1270×760  | Product Hunt gallery                    |
 | `gallery-5-confirm.png`  | 1270×760  | Product Hunt gallery                    |
 
-Copy the files you want to keep into `demo/out/` and commit them.
+The GIF and the screenshots are committed in `demo/out/`, where the README and the site use
+them: copy new ones there and commit them. The videos are not committed (git would keep every
+version of them forever); they stay in the artifact, and `demo/out/*.mp4` is ignored, so a
+copy can be kept next to the others.
 
 To try the machine on your own computer, start it on shifted ports so it cannot clash with
 your own servers, and stop it when you are done (it only stops what it started):

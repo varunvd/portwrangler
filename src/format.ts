@@ -27,6 +27,13 @@ export function tildify(path: string, home = homedir()): string {
 }
 
 /** Replaces the home folder with "~" in a command line, wherever an argument starts with it. For display only. */
+/** "running 2h, no open connections" -> "Running 2h, no open connections." */
+export function sentence(text: string): string {
+  const t = text.trim();
+  if (!t) return t;
+  return `${t[0]!.toUpperCase()}${t.slice(1)}${/[.!?]$/.test(t) ? '' : '.'}`;
+}
+
 export function tildifyCommand(command: string, home = homedir()): string {
   if (!home || home.length < 2) return command;
   const escaped = home.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

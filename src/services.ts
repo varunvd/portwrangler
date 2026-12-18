@@ -1,6 +1,6 @@
 import { isLocalReachable } from './discovery/address.js';
 import { ancestorsOf, childrenMap, subtreeOf } from './discovery/table.js';
-import { lineageOf, parseCommand, type ParsedCommand } from './lineage.js';
+import { isInterpreterPath, lineageOf, parseCommand, type ParsedCommand } from './lineage.js';
 import { humanDuration } from './format.js';
 import { buildProcessEntries, type PortBinding, type ProcessEntry } from './model.js';
 import { ProjectDetector, type ProjectInfo } from './project.js';
@@ -288,7 +288,13 @@ export async function buildOverview(snapshot: Snapshot, opts: OverviewOptions = 
       svc.readOnlyReason = windowsSystemReason(proc)
         ? 'Part of Windows (a system process or service).'
         : 'Part of the operating system.';
-    } else if (APP_PATH.test(exePath) && !listenerParsed.interpreter) {
+    } else if (
+      APP_PATH.test(exePath) &&
+      !listenerParsed.interpreter &&
+      // A process can rename itself (process.title): its executable still shows it is a script run
+      // by node or python, even from /opt (where GitHub's runners keep Node.js).
+      !isInterpreterPath(exePath)
+    ) {
       svc.category = 'app';
     } else if (supervisor) {
       svc.category = 'service';

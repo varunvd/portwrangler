@@ -8,3 +8,5 @@ coverage/
 .DS_Store
 *.log
 demo/out/tmp/
+# The videos stay in the Demo workflow's artifact (see demo/README.md).
+demo/out/*.mp4

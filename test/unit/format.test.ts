@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { containerStatus, humanBytes, tildifyCommand } from '../../src/format.js';
+import { containerStatus, humanBytes, sentence, tildifyCommand } from '../../src/format.js';
 
 const MB = 1024 * 1024;
 
@@ -18,6 +18,14 @@ describe('humanBytes', () => {
     expect(humanBytes(1023.4 * MB)).toBe('1023 MB');
     expect(humanBytes(1023.6 * 1024)).toBe('1.0 MB');
     expect(humanBytes(9.96 * MB)).toBe('10 MB');
+  });
+});
+
+describe('sentence', () => {
+  it('starts with a capital and ends with a full stop, once', () => {
+    expect(sentence('running 2h, no open connections')).toBe('Running 2h, no open connections.');
+    expect(sentence('Already one.')).toBe('Already one.');
+    expect(sentence('')).toBe('');
   });
 });
 

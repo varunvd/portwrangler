@@ -285,7 +285,8 @@ export async function executeStops(
 /**
  * Memory that stopping these services would free: what their stop plans end (a launcher
  * such as `npm run dev` included), counting a shared launcher once. A service PortWrangler
- * would not stop counts with its own memory.
+ * would not stop counts with its own memory. `each` has no figure for a service whose memory is
+ * not known, such as a container (Docker does not report it here), rather than "0 KB".
  */
 export function wouldFree(
   services: Service[],
@@ -296,7 +297,7 @@ export function wouldFree(
   for (const s of services) {
     const res = plan(s);
     const bytes = res.ok ? res.plan.freesBytes : (s.memoryBytes ?? 0);
-    each.set(s.id, bytes);
+    if (bytes > 0) each.set(s.id, bytes);
     counted.set(res.ok ? stopKey(res.plan) : `service:${s.id}`, bytes);
   }
   return { total: [...counted.values()].reduce((a, b) => a + b, 0), each };

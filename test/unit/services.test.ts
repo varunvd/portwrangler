@@ -268,6 +268,28 @@ describe('buildOverview', () => {
     expect(o.services.find((s) => s.pid === 400)!.category).toBe('dev');
   });
 
+  it('keeps a renamed script with its project, even when its interpreter lives under /opt', async () => {
+    // On Linux a process that renamed itself shows only its new name; its executable is still node.
+    const o = await buildOverview(
+      snapshot({
+        procs: [
+          proc(620, 1, 'hugo server -D --port 1313', {
+            cwd: api,
+            exe: '/opt/hostedtoolcache/node/22.12.0/x64/bin/node',
+          }),
+          proc(630, 1, '/opt/visual-studio-code/code --type=utility', {
+            exe: '/opt/visual-studio-code/code',
+          }),
+        ],
+        listeners: [L(1313, 620), L(45000, 630)],
+      }),
+      { detector: new ProjectDetector(home) },
+    );
+    expect(byPort(o.services, 1313)).toMatchObject({ category: 'dev', name: 'hugo server -D --port 1313' });
+    expect(o.groups.find((g) => g.services.some((s) => s.pid === 620))!.kind).toBe('project');
+    expect(byPort(o.services, 45000).category).toBe('app');
+  });
+
   it('flags long-running services nobody is connected to as probably forgotten', async () => {
     const o = await build();
     const http = o.services.find((s) => s.pid === 400)!;
