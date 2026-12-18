@@ -76,15 +76,23 @@ const api = { root: '/projects/api', name: 'orders-api', kind: 'python' as const
  * forgotten API, a compose Postgres, a Homebrew Redis and a read-only sshd.
  */
 export function machine() {
+  // Each server's memory is its service's memory below; the "npm run dev" launcher holds 50 MB more.
   const procs = [
     proc(4000, 900, 'npm run dev', { cwd: shop.root }),
-    proc(4100, 4000, 'node /projects/shop/node_modules/.bin/next dev', { cwd: shop.root }),
-    proc(4200, 900, 'node /projects/shop/node_modules/.bin/storybook dev -p 6006', { cwd: shop.root }),
+    proc(4100, 4000, 'node /projects/shop/node_modules/.bin/next dev', {
+      cwd: shop.root,
+      rssBytes: 300 * 1024 * 1024,
+    }),
+    proc(4200, 900, 'node /projects/shop/node_modules/.bin/storybook dev -p 6006', {
+      cwd: shop.root,
+      rssBytes: 200 * 1024 * 1024,
+    }),
     proc(5000, 1, '/usr/bin/python3 -m uvicorn app:app --port 8000', {
       cwd: api.root,
       elapsedSec: 9 * 86400,
+      rssBytes: 80 * 1024 * 1024,
     }),
-    proc(6000, 1, '/opt/homebrew/opt/redis/bin/redis-server 127.0.0.1:6379'),
+    proc(6000, 1, '/opt/homebrew/opt/redis/bin/redis-server 127.0.0.1:6379', { rssBytes: 10 * 1024 * 1024 }),
     proc(22, 1, '/usr/sbin/sshd', { uid: 0, user: 'root' }),
   ];
   const snap = snapshot(procs, {

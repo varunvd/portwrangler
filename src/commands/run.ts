@@ -255,6 +255,8 @@ async function runForeground(l: Launch): Promise<number> {
 
   await finished;
   clearTimeout(grace);
+  // The terminal echoed "^C"; end that line, so the shell's prompt does not start after it.
+  if (state.interrupts > 0 && process.stdout.isTTY) process.stdout.write('\n');
   process.off('SIGINT', onInt);
   process.off('SIGTERM', onTerm);
   process.off('SIGHUP', onHup);

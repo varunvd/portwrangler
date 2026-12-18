@@ -31,7 +31,8 @@ nobody connected to it, and offers to stop it.
   `:6006 storybook`. Or press `g` for one list sorted by port.
 - **Docker containers**, grouped by Compose project, next to the code they belong to.
 - **Probably forgotten.** A dev server or container that has run for hours with no open
-  connections is flagged, with the memory it holds.
+  connections is flagged, with the memory you get back by stopping it (including the
+  `npm run dev` that started it).
 
 ## Commands
 
@@ -40,7 +41,7 @@ nobody connected to it, and offers to stop it.
 | `portwrangler`                     | The interactive list (keys below). Without a terminal, it prints the list instead.                                                                                                           |
 | `portwrangler 3000`                | What is on port 3000, in plain words, with one key to open it, stop it or copy its URL.                                                                                                      |
 | `portwrangler run -- npm run dev`  | Runs the command. If its port is busy, says what is using it and offers to stop that or start on the next free port. Remembers the process, so you can follow its logs and restart it later. |
-| `portwrangler clean`               | Lists what looks forgotten, with the memory each one holds, and stops the ones you pick.                                                                                                     |
+| `portwrangler clean`               | Lists what looks forgotten, with the memory each one would free, and stops the ones you pick.                                                                                                |
 | `portwrangler list --json`         | The whole list as JSON, for scripts.                                                                                                                                                         |
 | `portwrangler config update-check` | Turns the optional daily update check `on` or `off` (off unless you turn it on).                                                                                                             |
 

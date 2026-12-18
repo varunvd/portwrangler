@@ -90,7 +90,7 @@ describe('detailLines', () => {
 
   it('describes a container with a connection string', () => {
     const [a, b] = text('container:abc123def456');
-    expect(a).toBe('db (docker: postgres)  container shop-db-1 · postgres:16 · Up 3 hours');
+    expect(a).toBe('db (docker: postgres)  container shop-db-1 · postgres:16 · up 3h');
     expect(b).toBe('postgresql://localhost:5432  ·  0 open connections  ·  compose project shop, service db');
   });
 });

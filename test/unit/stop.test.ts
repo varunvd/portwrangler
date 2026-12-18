@@ -6,8 +6,10 @@ import {
   planStop,
   stopSummary,
   supervisorHint,
+  wouldFree,
   type StopDeps,
   type StopPlan,
+  type StopPlanResult,
   type StopResult,
 } from '../../src/actions/stop.js';
 import { protectedReason, sameProcess, selfAndAncestors } from '../../src/safety.js';
@@ -25,7 +27,8 @@ describe('planStop', () => {
     expect(res.plan.rootPid).toBe(4000);
     expect(res.plan.targets.map((t) => t.pid).sort()).toEqual([4000, 4100]);
     expect(res.plan.details[0]).toBe('It was started by "npm run dev" (pid 4000), which stops too.');
-    expect(res.plan.freesBytes).toBe(100 * 1024 * 1024);
+    // next dev (300 MB) and the "npm run dev" that started it (50 MB).
+    expect(res.plan.freesBytes).toBe(350 * 1024 * 1024);
   });
 
   it('says which other listed services stop with it', () => {
@@ -227,9 +230,9 @@ describe('stopping several at once', () => {
 
   it('summarises a plan in one sentence', () => {
     expect(stopSummary(planFor('pid:4100'))).toBe(
-      'Stopping it ends 2 processes (about 100 MB), including "npm run dev" (pid 4000) that started it.',
+      'Stopping it ends 2 processes (about 350 MB), including "npm run dev" (pid 4000) that started it.',
     );
-    expect(stopSummary(planFor('pid:5000'))).toBe('Stopping it ends 1 process (about 50 MB).');
+    expect(stopSummary(planFor('pid:5000'))).toBe('Stopping it ends 1 process (about 80 MB).');
     expect(stopSummary(planFor('container:abc123def456'))).toBe('Stopping it runs: docker stop shop-db-1');
   });
 
@@ -243,7 +246,7 @@ describe('stopping several at once', () => {
     expect(stop).toHaveBeenCalledTimes(2);
     expect(outcomes.map((o) => o.result.status)).toEqual(['stopped', 'stopped', 'stopped']);
     expect(seen.sort()).toEqual(['pid:4100', 'pid:4200', 'pid:5000']);
-    expect(freedBytes(outcomes)).toBe(150 * 1024 * 1024);
+    expect(freedBytes(outcomes)).toBe(430 * 1024 * 1024);
   });
 
   it('reports a failed stop without stopping the others', async () => {
@@ -253,6 +256,26 @@ describe('stopping several at once', () => {
     });
     const outcomes = await executeStops([planFor('pid:4100'), planFor('pid:5000')], stop);
     expect(outcomes[1]!.result).toEqual({ status: 'failed', reason: 'boom' });
-    expect(freedBytes(outcomes)).toBe(100 * 1024 * 1024);
+    expect(freedBytes(outcomes)).toBe(350 * 1024 * 1024);
+  });
+
+  it('works out beforehand what stopping several would free, a shared launcher once', () => {
+    const MB = 1024 * 1024;
+    const a = planFor('pid:4100');
+    const byId = (id: string) => services.find((s) => s.id === id)!;
+    const plans = new Map<string, StopPlanResult>([
+      ['pid:4100', { ok: true, plan: a }],
+      ['pid:4200', { ok: true, plan: { ...a, service: byId('pid:4200') } }], // same launcher tree
+      ['pid:5000', { ok: true, plan: planFor('pid:5000') }],
+      ['pid:6000', planStop(byId('pid:6000'), snap, services)], // kept running by launchd: not stopped
+    ]);
+    const res = wouldFree(['pid:4100', 'pid:4200', 'pid:5000', 'pid:6000'].map(byId), (s) =>
+      plans.get(s.id)!,
+    );
+    expect(plans.get('pid:6000')!.ok).toBe(false);
+    expect(res.each.get('pid:4100')).toBe(350 * MB);
+    expect(res.each.get('pid:4200')).toBe(350 * MB);
+    expect(res.each.get('pid:6000')).toBe(10 * MB); // its own memory
+    expect(res.total).toBe((350 + 80 + 10) * MB);
   });
 });

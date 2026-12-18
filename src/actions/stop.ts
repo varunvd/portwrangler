@@ -282,6 +282,26 @@ export async function executeStops(
   );
 }
 
+/**
+ * Memory that stopping these services would free: what their stop plans end (a launcher
+ * such as `npm run dev` included), counting a shared launcher once. A service PortWrangler
+ * would not stop counts with its own memory.
+ */
+export function wouldFree(
+  services: Service[],
+  plan: (s: Service) => StopPlanResult,
+): { total: number; each: Map<string, number> } {
+  const each = new Map<string, number>();
+  const counted = new Map<string, number>();
+  for (const s of services) {
+    const res = plan(s);
+    const bytes = res.ok ? res.plan.freesBytes : (s.memoryBytes ?? 0);
+    each.set(s.id, bytes);
+    counted.set(res.ok ? stopKey(res.plan) : `service:${s.id}`, bytes);
+  }
+  return { total: [...counted.values()].reduce((a, b) => a + b, 0), each };
+}
+
 /** Memory freed by the plans that stopped, counting a shared launcher once. */
 export function freedBytes(outcomes: { plan: StopPlan; result: StopResult }[]): number {
   const counted = new Map<string, number>();

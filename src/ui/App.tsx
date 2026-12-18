@@ -282,6 +282,7 @@ export function App({ actions, initial, refreshMs = 2000, options, size, checkUp
   }, [status]);
 
   const rows = useMemo(() => (view ? buildRows(view.overview, opts) : []), [view, opts]);
+  const t = useMemo(() => (view ? totals(view, opts.showAll) : undefined), [view, opts.showAll]);
   let selected = selectedKey ? rows.findIndex((r) => r.key === selectedKey) : -1;
   if (selected < 0 || rows[selected]?.kind !== 'service') {
     selected = moveSelection(rows, Math.min(lastIndex.current, Math.max(0, rows.length - 1)), 0);
@@ -592,7 +593,6 @@ export function App({ actions, initial, refreshMs = 2000, options, size, checkUp
     return <HelpView width={width} height={height} />;
   }
 
-  const t = view ? totals(view.overview, opts.showAll) : undefined;
   const header: Line = [{ text: ' PortWrangler ', bold: true, color: 'cyan' }];
   if (t) {
     header.push({
@@ -670,7 +670,7 @@ export function App({ actions, initial, refreshMs = 2000, options, size, checkUp
             ))
           : shown.map((r, i) =>
               r.kind === 'group' ? (
-                <StyledLine key={r.key} line={groupLine(r.group, r.count, width)} />
+                <StyledLine key={r.key} line={groupLine(r.group, r.count, width, r.memoryBytes)} />
               ) : (
                 <StyledLine
                   key={r.key}

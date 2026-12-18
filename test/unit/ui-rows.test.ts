@@ -101,17 +101,29 @@ describe('scrollFor', () => {
   });
 });
 
+describe('group rows', () => {
+  it('count and add up only the services shown', () => {
+    const { view } = machine();
+    const group = (opts: Partial<RowOptions>) =>
+      buildRows(view.overview, { ...base, ...opts }).find(
+        (r) => r.kind === 'group' && r.group.name === 'shop-frontend',
+      );
+    expect(group({})).toMatchObject({ count: 2, memoryBytes: 500 * 1024 * 1024 });
+    expect(group({ filter: 'storybook' })).toMatchObject({ count: 1, memoryBytes: 200 * 1024 * 1024 });
+  });
+});
+
 describe('totals', () => {
   it('counts visible services, projects and forgotten memory', () => {
     const { view } = machine();
-    expect(totals(view.overview, false)).toEqual({
+    expect(totals(view, false)).toEqual({
       services: 5,
       projects: 2,
       forgotten: 1,
       forgottenBytes: 80 * 1024 * 1024,
       hidden: 1,
     });
-    expect(totals(view.overview, true).hidden).toBe(0);
+    expect(totals(view, true).hidden).toBe(0);
   });
 });
 

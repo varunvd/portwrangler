@@ -1,5 +1,5 @@
 import { endpointFor } from '../actions/url.js';
-import { c, humanBytes, humanDuration, tildify } from '../format.js';
+import { c, containerStatus, humanBytes, humanDuration, tildify, tildifyCommand } from '../format.js';
 import type { Overview, Service } from '../services.js';
 import type { ManagedEntry } from '../state.js';
 import { groupTitle } from './text.js';
@@ -30,7 +30,7 @@ export function describeService(s: Service, port: number, o: Overview, managed?:
       ? `, compose project ${c.bold(ct.composeProject)}${ct.composeService ? ` (service ${ct.composeService})` : ''}`
       : '';
     out.push(`${c.cyan(`:${port}`)} is used by Docker container ${c.bold(ct.name)} (${ct.image})${compose}`);
-    out.push(`${label('status')}${ct.status}`);
+    out.push(`${label('status')}${containerStatus(ct.status, s.uptimeSec)}`);
     if (ct.composeWorkingDir) out.push(`${label('folder')}${tildify(ct.composeWorkingDir)}`);
   } else if (s.pid === undefined) {
     out.push(
@@ -46,7 +46,7 @@ export function describeService(s: Service, port: number, o: Overview, managed?:
         s.launcher && s.launcher.pid !== s.pid ? ` by "${s.launcher.pretty}" (pid ${s.launcher.pid})` : '';
       out.push(`${label('started')}${humanDuration(s.uptimeSec)} ago${by}`);
     }
-    if (s.command) out.push(`${label('command')}${s.command}`);
+    if (s.command) out.push(`${label('command')}${tildifyCommand(s.command)}`);
     const stats = [
       s.memoryBytes !== undefined ? humanBytes(s.memoryBytes) : '',
       s.cpuPercent !== undefined ? `${s.cpuPercent}% CPU` : '',

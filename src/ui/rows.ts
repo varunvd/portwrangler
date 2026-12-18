@@ -1,3 +1,4 @@
+import { planStop, wouldFree } from '../actions/stop.js';
 import type { Group, Overview, Service } from '../services.js';
 import type { ManagedEntry } from '../state.js';
 import type { Snapshot } from '../types.js';
@@ -39,7 +40,7 @@ export interface RowOptions {
 }
 
 export type Row =
-  | { kind: 'group'; key: string; group: Group; count: number }
+  | { kind: 'group'; key: string; group: Group; count: number; memoryBytes: number }
   | { kind: 'service'; key: string; service: Service; group: Group };
 
 function haystack(s: Service, g: Group): string {
@@ -80,7 +81,14 @@ export function buildRows(overview: Overview, opts: RowOptions): Row[] {
     for (const g of visible) {
       const services = g.services.filter((s) => keep(s, g));
       if (services.length === 0) continue;
-      rows.push({ kind: 'group', key: `g:${g.id}`, group: g, count: services.length });
+      rows.push({
+        kind: 'group',
+        key: `g:${g.id}`,
+        group: g,
+        count: services.length,
+        // Only what is shown: a filter can hide some of a project's services.
+        memoryBytes: services.reduce((n, s) => n + (s.memoryBytes ?? 0), 0),
+      });
       for (const s of services) rows.push({ kind: 'service', key: s.id, service: s, group: g });
     }
     return rows;
@@ -121,11 +129,13 @@ export interface Totals {
   services: number;
   projects: number;
   forgotten: number;
+  /** What stopping the forgotten services would free, their launchers included. */
   forgottenBytes: number;
   hidden: number;
 }
 
-export function totals(overview: Overview, showAll: boolean): Totals {
+export function totals(view: View, showAll: boolean): Totals {
+  const { overview, snapshot } = view;
   const groups = overview.groups.filter((g) => showAll || !g.hiddenByDefault);
   const services = groups.flatMap((g) => g.services);
   const forgotten = services.filter((s) => s.forgotten);
@@ -133,7 +143,7 @@ export function totals(overview: Overview, showAll: boolean): Totals {
     services: services.length,
     projects: groups.filter((g) => g.kind === 'project').length,
     forgotten: forgotten.length,
-    forgottenBytes: forgotten.reduce((n, s) => n + (s.memoryBytes ?? 0), 0),
+    forgottenBytes: wouldFree(forgotten, (s) => planStop(s, snapshot, overview.services)).total,
     hidden: overview.groups
       .filter((g) => g.hiddenByDefault && !showAll)
       .reduce((n, g) => n + g.services.length, 0),

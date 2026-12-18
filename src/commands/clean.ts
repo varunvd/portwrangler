@@ -1,4 +1,11 @@
-import { executeStop, executeStops, freedBytes, planStop, type StopPlan } from '../actions/stop.js';
+import {
+  executeStop,
+  executeStops,
+  freedBytes,
+  planStop,
+  wouldFree,
+  type StopPlan,
+} from '../actions/stop.js';
 import { canAsk } from '../cli/prompt.js';
 import { c, humanBytes, humanDuration, truncate } from '../format.js';
 import { groupTitle } from '../render/text.js';
@@ -26,14 +33,16 @@ function hoursText(h: number): string {
 
 /** One line per forgotten service, for the non-interactive output. */
 export function forgottenTable(items: Service[], view: View, width = 100): string[] {
-  const total = items.reduce((n, s) => n + (s.memoryBytes ?? 0), 0);
+  // What stopping each one frees, its launcher included, as `clean --yes` reports it.
+  const frees = wouldFree(items, (s) => planStop(s, view.snapshot, view.overview.services));
+  const total = frees.total;
   const out = [c.bold(`${items.length} probably forgotten${total ? ` · ${humanBytes(total)}` : ''}`)];
   for (const s of items) {
     const g = view.overview.groups.find((x) => x.services.includes(s));
     const where = g ? (g.project ? groupTitle(g) : g.name) : '';
     const name = truncate(s.name, 24).padEnd(24);
     const place = truncate(where, Math.max(10, width - 60)).padEnd(Math.max(10, width - 60));
-    const mem = humanBytes(s.memoryBytes).padStart(8);
+    const mem = humanBytes(frees.each.get(s.id)).padStart(8);
     const up = (s.uptimeSec !== undefined ? humanDuration(s.uptimeSec) : '').padStart(8);
     out.push(`  ${c.cyan(portsCell(s).padEnd(11))} ${name} ${c.gray(place)} ${c.yellow(mem)} ${c.gray(up)}`);
   }

@@ -26,9 +26,9 @@ afterEach(() => unmount?.());
 
 function start(
   stop: (plan: StopPlan, force: boolean) => Promise<StopResult>,
-  opts: { autoForce?: boolean } = {},
+  opts: { autoForce?: boolean; view?: View } = {},
 ) {
-  const view = messyView();
+  const view = opts.view ?? messyView();
   const actions = {
     planStop: vi.fn((s, v) => planStop(s, v.snapshot, v.overview.services)) as Actions['planStop'],
     stop: vi.fn(stop),
@@ -91,8 +91,8 @@ describe('the clean screen', () => {
     f = await press(DOWN, ' ');
     expect(f).toContain('› [x] :8000');
     f = await press(ENTER);
-    // Memory freed comes from the processes the stop ends (50 MB each in the fake machine).
-    expect(f).toContain('Stop 1 service and free about 50 MB?');
+    // The same figure as in the list: what the stop ends.
+    expect(f).toContain('Stop 1 service and free about 80 MB?');
     expect(f).toContain('• Stop uvicorn app:app --port 8000 on :8000 (pid 5000)');
     expect(f).not.toContain('storybook');
     expect(f).toContain('y stop   n go back');
@@ -103,10 +103,27 @@ describe('the clean screen', () => {
     expect(actions.stop).not.toHaveBeenCalled();
   });
 
+  it('counts the launcher that stops too, in the list as in the confirmation', async () => {
+    // next dev (300 MB) was started by "npm run dev" (50 MB), which stops with it.
+    const { services, snap } = machine();
+    for (const s of services)
+      if (s.id === 'pid:4100') s.forgotten = { reason: 'running 2h, no open connections' };
+    const { press, frame } = start(async () => ({ status: 'stopped' }), { view: viewOf(services, snap) });
+    await tick();
+    const f = frame();
+    expect(f).toContain('2 probably forgotten · 430 MB');
+    expect(f).toMatch(/\[x\] :3000\s+next dev\s+shop-frontend \(main\)\s+350 MB/);
+    expect(f).toContain('2 selected · about 430 MB');
+    const confirm = await press(ENTER);
+    expect(confirm).toContain('Stop 2 services and free about 430 MB?');
+    expect(confirm).toContain('2 processes, about 350 MB of memory.');
+  });
+
   it('stops the selection after y and reports what was freed', async () => {
     const { press, actions, final } = start(async () => ({ status: 'stopped' }));
     await tick();
-    expect(await press(ENTER)).toContain('Stop 3 services and free about 100 MB?');
+    // The figure the list showed (280 MB), all the way to the result.
+    expect(await press(ENTER)).toContain('Stop 3 services and free about 280 MB?');
     await press('y');
     await tick(80);
     expect(actions.stop).toHaveBeenCalledTimes(3);
@@ -118,7 +135,7 @@ describe('the clean screen', () => {
     const last = final();
     expect(last).toContain('✓ storybook dev -p 6006');
     expect(last).toContain('✓ db (docker: postgres)');
-    expect(last).toContain('Stopped 3 of 3, about 100 MB freed.');
+    expect(last).toContain('Stopped 3 of 3, about 280 MB freed.');
   });
 
   it('asks before force-stopping what ignores SIGTERM', async () => {

@@ -1,6 +1,6 @@
 import { Box, Text, render, useApp, useInput, useWindowSize, type RenderOptions } from 'ink';
 import { useEffect, useMemo, useState } from 'react';
-import { executeStops, freedBytes, type StopPlan, type StopResult } from '../actions/stop.js';
+import { executeStops, freedBytes, wouldFree, type StopPlan, type StopResult } from '../actions/stop.js';
 import { humanBytes, humanDuration, truncate } from '../format.js';
 import { groupTitle } from '../render/text.js';
 import type { Service } from '../services.js';
@@ -66,6 +66,13 @@ export function CleanApp({ actions, view, autoForce, size }: CleanProps) {
   const width = Math.max(40, (size?.columns ?? win.columns) - 1);
   const rows = Math.max(10, size?.rows ?? win.rows);
   const items = useMemo(() => forgottenServices(view), [view]);
+  // What stopping each one frees, its launcher (such as `npm run dev`) included: the same
+  // figures as the confirmation and the result.
+  const planned = useMemo(() => {
+    const byId = new Map(items.map((s) => [s.id, actions.planStop(s, view)] as const));
+    return (s: Service) => byId.get(s.id) ?? actions.planStop(s, view);
+  }, [items, view, actions]);
+  const frees = useMemo(() => wouldFree(items, planned), [items, planned]);
   const [cursor, setCursor] = useState(0);
   const [top, setTop] = useState(0);
   const [picked, setPicked] = useState<Set<string>>(() => new Set(items.map((s) => s.id)));
@@ -74,7 +81,7 @@ export function CleanApp({ actions, view, autoForce, size }: CleanProps) {
   const [refusedCount, setRefusedCount] = useState(0);
 
   const selected = items.filter((s) => picked.has(s.id));
-  const selectedBytes = selected.reduce((n, s) => n + (s.memoryBytes ?? 0), 0);
+  const selectedBytes = wouldFree(selected, planned).total;
   const listHeight = Math.max(3, Math.min(items.length, rows - 6));
 
   useEffect(() => {
@@ -146,7 +153,7 @@ export function CleanApp({ actions, view, autoForce, size }: CleanProps) {
     }
   });
 
-  const total = items.reduce((n, s) => n + (s.memoryBytes ?? 0), 0);
+  const total = frees.total;
   const header = (
     <Text wrap="truncate-end">
       <Text bold color="cyan">
@@ -239,7 +246,7 @@ export function CleanApp({ actions, view, autoForce, size }: CleanProps) {
         const g = groupOf(s);
         const where = g ? (g.project ? groupTitle(g) : g.name) : '';
         const ports = portsCell(s).padEnd(11);
-        const mem = humanBytes(s.memoryBytes).padStart(9);
+        const mem = humanBytes(frees.each.get(s.id)).padStart(9);
         const up = (s.uptimeSec !== undefined ? humanDuration(s.uptimeSec) : '').padStart(9);
         // marker 2 + box 4 + ports 11 + space 1 + memory 9 + uptime 9
         const room = Math.max(12, width - 36);

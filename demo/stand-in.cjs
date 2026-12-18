@@ -15,6 +15,9 @@ function portFromArgs(args) {
   return NaN;
 }
 
+// A real binary such as hugo shows its own command line, not "node .../stand-in": take it on.
+if (process.env.DEMO_PROCESS_TITLE) process.title = process.env.DEMO_PROCESS_TITLE;
+
 const port = portFromArgs(process.argv.slice(2)) || Number(process.env.PORT) || 3000;
 const host = process.env.DEMO_HOST || '127.0.0.1';
 const megabytes = Number(process.env.DEMO_RSS_MB || 0);

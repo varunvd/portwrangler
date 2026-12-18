@@ -38,7 +38,7 @@ const pythonBin = () =>
 
 /**
  * @typedef {{ files: Record<string, string>, branch: string }} Project
- * @typedef {{ name: string, project: string, command: string, args: string[], port: number, rss: number, busy?: boolean }} Server
+ * @typedef {{ name: string, project: string, command: string, args: string[], port: number, rss: number, busy?: boolean, title?: string }} Server
  */
 
 /** @param {string} root @param {number} o the port offset */
@@ -97,7 +97,12 @@ function design(root, o) {
     'checkout-app': {
       branch: 'main',
       files: {
-        'package.json': json({ name: 'checkout-app', private: true, scripts: { dev: 'next dev' } }),
+        'package.json': json({
+          name: 'checkout-app',
+          version: '0.1.0',
+          private: true,
+          scripts: { dev: 'next dev' },
+        }),
         'node_modules/.bin/next': nodeBin(),
       },
     },
@@ -144,6 +149,8 @@ function design(root, o) {
       project: 'blog',
       command: hugo,
       args: ['server', '-D', '--port', String(1313 + o)],
+      // hugo is a Go binary: show its command line rather than the Node.js stand-in's.
+      title: `hugo server -D --port ${1313 + o}`,
       port: 1313 + o,
       rss: 60,
       busy: true,
@@ -279,6 +286,7 @@ async function start({ root, offset, docker }) {
         DEMO_HOST: HOST,
         BROWSER: 'none',
         npm_config_update_notifier: 'false',
+        ...(s.title ? { DEMO_PROCESS_TITLE: s.title } : {}),
       };
       const p = launch(root, s.name, s.command, s.args, { cwd: join(root, 'code', s.project), env });
       started.push({ ...p, startedAt: startedAt(p.pid) });

@@ -125,7 +125,7 @@ describe('the interactive screen', () => {
     const [plan, force] = vi.mocked(actions.stop).mock.calls[0]!;
     expect(force).toBe(false);
     expect(plan.rootPid).toBe(4000);
-    expect(f).toContain('Stopped next dev, about 100 MB freed.');
+    expect(f).toContain('Stopped next dev, about 350 MB freed.');
     expect(actions.load).toHaveBeenCalled();
   });
 

@@ -92,7 +92,7 @@ describe('confirmAndStop', () => {
     expect(lines).toContain('  It was started by "npm run dev" (pid 4000), which stops too.');
     expect(io.text()).toContain('Stop it? [y/N] yes');
     expect(os.signals).toEqual(['SIGTERM 4000', 'SIGTERM 4100']);
-    expect(lines.at(-1)).toBe('Stopped next dev, about 100 MB freed.');
+    expect(lines.at(-1)).toBe('Stopped next dev, about 350 MB freed.');
   });
 
   it('stops nothing when the answer is no', async () => {

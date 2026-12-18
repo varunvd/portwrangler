@@ -1,5 +1,5 @@
 import { endpointFor } from '../actions/url.js';
-import { humanBytes, humanDuration, tildify, truncate } from '../format.js';
+import { containerStatus, humanBytes, humanDuration, tildify, tildifyCommand, truncate } from '../format.js';
 import { groupTitle } from '../render/text.js';
 import type { Group, Service } from '../services.js';
 import type { ManagedEntry } from '../state.js';
@@ -88,10 +88,10 @@ export function serviceLine(s: Service, width: number, o: ServiceLineOptions): L
 }
 
 /** A group header: "shop-frontend (main)  ~/code/shop-frontend", memory on the right. */
-export function groupLine(g: Group, count: number, width: number): Line {
+export function groupLine(g: Group, count: number, width: number, memoryBytes = g.memoryBytes): Line {
   const title = groupTitle(g);
   const where = g.project ? `  ${tildify(g.project.root)}` : '';
-  const right = `${count === 1 ? '1 service' : `${count} services`}${g.memoryBytes ? `  ${humanBytes(g.memoryBytes)}` : ''} `;
+  const right = `${count === 1 ? '1 service' : `${count} services`}${memoryBytes ? `  ${humanBytes(memoryBytes)}` : ''} `;
   const room = Math.max(4, width - right.length - 1);
   const t = truncate(title, room);
   const w = truncate(where, Math.max(0, room - t.length));
@@ -117,7 +117,10 @@ export function detailLines(s: Service, width: number, managed?: ManagedEntry): 
   const conns = s.ports.reduce((n, p) => n + p.activeConnections, 0);
   if (s.kind === 'container' && s.container) {
     const c = s.container;
-    lines.push([{ text: s.name, bold: true }, gray(`  container ${c.name} · ${c.image} · ${c.status}`)]);
+    lines.push([
+      { text: s.name, bold: true },
+      gray(`  container ${c.name} · ${c.image} · ${containerStatus(c.status, s.uptimeSec)}`),
+    ]);
     lines.push([
       { text: urls, color: 'cyan' },
       gray(`  ·  ${plural(conns, 'open connection')}`),
@@ -159,7 +162,7 @@ export function detailLines(s: Service, width: number, managed?: ManagedEntry): 
       : '';
     lines.push([gray(`Started by "${s.launcher.pretty}" (pid ${s.launcher.pid})${shared}.`)]);
   } else if (s.command) {
-    lines.push([gray(`$ ${s.command}`)]);
+    lines.push([gray(`$ ${tildifyCommand(s.command)}`)]);
   }
   while (lines.length < 3) lines.push([]);
   return lines.slice(0, 3).map((l) => fitLine(l, width));

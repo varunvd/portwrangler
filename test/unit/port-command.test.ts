@@ -46,7 +46,7 @@ describe('portwrangler <port>', () => {
     expect(t).toContain(
       ':5432 is used by Docker container shop-db-1 (postgres:16), compose project shop (service db)',
     );
-    expect(t).toMatch(/status\s+Up 3 hours/);
+    expect(t).toMatch(/status\s+up 3h$/m);
     expect(t).toMatch(/address\s+postgresql:\/\/localhost:5432/);
   });
 });

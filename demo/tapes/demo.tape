@@ -49,6 +49,5 @@ Type "portwrangler"
 Sleep 200ms
 Enter
 Wait+Screen@20s /f forgotten/
+# End on the cleaned-up list (the GIF loops back to the messy one).
 Sleep 2.5s
-Type "q"
-Sleep 300ms

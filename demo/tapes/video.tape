@@ -104,6 +104,5 @@ Type "portwrangler"
 Sleep 300ms
 Enter
 Wait+Screen@20s /f forgotten/
+# End on the cleaned-up list.
 Sleep 3s
-Type "q"
-Sleep 500ms

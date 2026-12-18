@@ -12,15 +12,32 @@ export function humanDuration(sec: number): string {
 
 export function humanBytes(bytes: number | undefined): string {
   if (bytes === undefined) return '';
-  if (bytes < 1024 * 1024) return `${Math.max(0, Math.round(bytes / 1024))} KB`;
+  // The unit is chosen after rounding, so 1023.6 MB reads "1.0 GB" and not "1024 MB".
+  const kb = Math.max(0, Math.round(bytes / 1024));
+  if (kb < 1024) return `${kb} KB`;
   const mb = bytes / (1024 * 1024);
-  if (mb < 1024) return `${mb < 10 ? mb.toFixed(1) : Math.round(mb)} MB`;
+  if (mb < 9.95) return `${mb.toFixed(1)} MB`;
+  if (Math.round(mb) < 1024) return `${Math.round(mb)} MB`;
   return `${(mb / 1024).toFixed(1)} GB`;
 }
 
 /** Replaces the home folder with "~". */
 export function tildify(path: string, home = homedir()): string {
   return home && (path === home || path.startsWith(`${home}/`)) ? `~${path.slice(home.length)}` : path;
+}
+
+/** Replaces the home folder with "~" in a command line, wherever an argument starts with it. For display only. */
+export function tildifyCommand(command: string, home = homedir()): string {
+  if (!home || home.length < 2) return command;
+  const escaped = home.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return command.replace(new RegExp(`(^|[\\s="'])${escaped}(?=[/\\\\\\s"']|$)`, 'g'), '$1~');
+}
+
+/** "up 2d 3h (healthy)" for a running container, the same way as for processes; otherwise Docker's own status. */
+export function containerStatus(status: string, uptimeSec: number | undefined): string {
+  if (uptimeSec === undefined || !/^Up\b/.test(status) || /\(paused\)/i.test(status)) return status;
+  const health = /\((healthy|unhealthy|health: starting)\)/.exec(status)?.[1];
+  return `up ${humanDuration(uptimeSec)}${health ? ` (${health})` : ''}`;
 }
 
 export function truncate(s: string, max: number): string {
