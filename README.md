@@ -114,7 +114,7 @@ These rules have their own tests in [`test/unit/safety-rules.test.ts`](test/unit
 | Windows  | Basic: the list, port lookup and stopping. `run` and restart are planned.                              |
 
 Docker containers appear when the `docker` command works; without it, PortWrangler says so
-and shows the rest. Tested on macOS and Linux with Node.js 22, 24 and 26 in CI.
+and shows the rest. CI tests every change on Linux (Node.js 22, 24 and 26) and macOS (Node.js 22 and 26).
 
 PortWrangler keeps its own files (the processes it started, their logs and your settings) in
 `~/Library/Application Support/portwrangler` (macOS), `~/.local/state/portwrangler` (Linux,

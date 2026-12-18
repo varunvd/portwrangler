@@ -118,6 +118,60 @@ describe.skipIf(process.platform === 'win32')('acting on real processes', () => 
     expect(res2.ok && res2.plan.source).toBe('managed');
   });
 
+  it('knows a server started with npm run dev was started by npm, and would re-run it', async () => {
+    const dir = makeProject('npm-app', {
+      manifest: {
+        'package.json': JSON.stringify({
+          name: 'npm-app',
+          version: '0.0.0',
+          private: true,
+          // Port 0: the server picks a free port itself, so no other test can take it first.
+          scripts: { dev: 'node serve.cjs 0' },
+        }),
+      },
+      extraFiles: { 'serve.cjs': SERVE_ARG },
+    });
+    dirs.push(dir);
+    // Its own process group, so npm, its shell and the server can all be stopped at the end.
+    const npm = spawn('npm', ['run', 'dev'], {
+      cwd: dir,
+      env: { ...process.env, npm_config_update_notifier: 'false' },
+      stdio: ['ignore', 'pipe', 'inherit'],
+      detached: true,
+    });
+    try {
+      const port = await new Promise<number>((resolve, reject) => {
+        let out = '';
+        const timer = setTimeout(() => reject(new Error(`npm run dev did not start: ${out}`)), 15_000);
+        npm.stdout!.on('data', (d: Buffer) => {
+          out += d.toString();
+          const m = /listening on (\d+)/.exec(out);
+          if (m) {
+            clearTimeout(timer);
+            resolve(Number(m[1]));
+          }
+        });
+      });
+      expect((await waitForPortListening(port, 10_000)).length).toBeGreaterThan(0);
+      const { snap, overview, svc } = await serviceOn(port);
+      expect(svc.launcher?.pid).toBe(npm.pid);
+      expect(svc.project?.name).toBe('npm-app');
+      const readEnviron =
+        process.platform === 'linux' ? (await import('../../src/discovery/linux.js')).readEnviron : undefined;
+      const res = await planRestart(svc, snap, overview.services, readEnviron ? { readEnviron } : {});
+      expect(res.ok).toBe(true);
+      if (!res.ok) return;
+      expect(res.plan.argv).toEqual(['npm', 'run', 'dev']);
+      expect(res.plan.cwd).toBe(dir);
+    } finally {
+      try {
+        process.kill(-npm.pid!, 'SIGKILL');
+      } catch {
+        /* already gone */
+      }
+    }
+  });
+
   it('never offers to stop another user’s process', async () => {
     const snap = await takeSnapshot({ docker: false });
     const overview = await buildOverview(snap);

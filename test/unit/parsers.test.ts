@@ -11,6 +11,7 @@ import {
   parsePasswd,
   parseProcStat,
   parseProcStatus,
+  processTitle,
 } from '../../src/discovery/procfs.js';
 import { parseDuration, parsePs, parsePsComm } from '../../src/discovery/ps.js';
 import { parseSs } from '../../src/discovery/ss.js';
@@ -219,6 +220,7 @@ describe('/proc (Linux fallback)', () => {
     expect(formatArgv(argv)).toBe(
       'node /home/dev/code/shop/node_modules/.bin/vite --port 5173 --host "my host"',
     );
+    expect(processTitle(argv)).toBeNull();
     expect(parsePasswd('root:x:0:0::/root:/bin/sh\ndev:x:1000:1000::/home/dev:/bin/bash\n').get(1000)).toBe(
       'dev',
     );
@@ -245,5 +247,22 @@ describe('netstat and tasklist (Windows)', () => {
     const t = parseTasklist(fx('win32/tasklist.csv'));
     expect(t.get(4321)).toMatchObject({ command: 'node.exe', rssBytes: 98765 * 1024 });
     expect(t.get(1032)?.rssBytes).toBe(12340 * 1024);
+  });
+});
+
+describe('processes that renamed themselves (Linux /proc)', () => {
+  it('drops the NUL padding and keeps the new name as the title', () => {
+    // npm sets its title to "npm run dev"; Linux pads the rest of the old arguments with NULs.
+    const npm = parseCmdline('npm run dev' + '\0'.repeat(48));
+    expect(npm).toEqual(['npm run dev']);
+    expect(processTitle(npm)).toBe('npm run dev');
+    expect(processTitle(parseCmdline('next-server (v15.1.0)\0\0\0\0'))).toBe('next-server (v15.1.0)');
+  });
+
+  it('leaves ordinary arguments alone', () => {
+    expect(parseCmdline('node\0server.js\0')).toEqual(['node', 'server.js']);
+    expect(processTitle(['node', 'server.js'])).toBeNull();
+    expect(processTitle(['next-server'])).toBeNull();
+    expect(processTitle([])).toBeNull();
   });
 });

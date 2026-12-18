@@ -40,8 +40,23 @@ export function parseProcStatus(text: string): { uid: number; rssBytes: number }
 }
 
 /** /proc/<pid>/cmdline is NUL-separated. Arguments with spaces are quoted for display. */
+/**
+ * Parses /proc/<pid>/cmdline: arguments separated by NULs. Trailing NULs are the terminator, or
+ * the padding left when a process renamed itself, so they are dropped.
+ */
 export function parseCmdline(buf: string): string[] {
-  return buf.split('\0').filter((s, i, arr) => !(s === '' && i === arr.length - 1));
+  const argv = buf.split('\0');
+  while (argv.length && argv[argv.length - 1] === '') argv.pop();
+  return argv;
+}
+
+/**
+ * A process that renamed itself ("npm run dev", "next-server (v15.1.0)") has written its new name
+ * over its arguments, so /proc shows one string with spaces. Returns that name, which is all that
+ * is left (and what `ps` shows), or null for ordinary arguments.
+ */
+export function processTitle(argv: string[]): string | null {
+  return argv.length === 1 && /\s/.test(argv[0]!) ? argv[0]! : null;
 }
 
 export function formatArgv(argv: string[]): string {
@@ -68,7 +83,7 @@ export function parseBootTime(text: string): number {
  * Only the innermost cgroup counts: a dev server started from a terminal lives
  * in a ".scope" (not supervised) even though "user@1000.service" is further up.
  */
-export function parseCgroupUnit(text: string): { label: string; user: boolean } | null {
+export function parseCgroupUnit(text: string): { label: string; user: boolean; path: string } | null {
   for (const line of text.split('\n')) {
     // cgroup v2: "0::/path"; v1 lines look like "1:name=systemd:/path".
     const m = /^\d+:(?:name=systemd)?:(\/.*)$/.exec(line.trim());
@@ -76,7 +91,7 @@ export function parseCgroupUnit(text: string): { label: string; user: boolean } 
     const segments = m[1]!.split('/').filter(Boolean);
     const last = segments[segments.length - 1];
     if (!last || !last.endsWith('.service') || /^user@\d+\.service$/.test(last)) return null;
-    return { label: last, user: segments.some((s) => /^user@\d+\.service$/.test(s)) };
+    return { label: last, user: segments.some((s) => /^user@\d+\.service$/.test(s)), path: m[1]! };
   }
   return null;
 }
@@ -89,4 +104,35 @@ export function parseCgroupUnit(text: string): { label: string; user: boolean } 
  */
 export function isSystemdMainProcess(p: { ppid: number }, parent: { command: string } | undefined): boolean {
   return p.ppid === 1 || (!!parent && /(^|\/)systemd\s+--user\b/.test(parent.command));
+}
+
+/** Where the list of processes in a cgroup can be: cgroup v2, then the v1 layouts. */
+export function cgroupProcsFiles(path: string): string[] {
+  return ['/sys/fs/cgroup', '/sys/fs/cgroup/unified', '/sys/fs/cgroup/systemd'].map(
+    (base) => `${base}${path}/cgroup.procs`,
+  );
+}
+
+/** Parses cgroup.procs: one pid per line. */
+export function parseCgroupProcs(text: string): number[] {
+  return text
+    .split('\n')
+    .map((l) => Number(l.trim()))
+    .filter((n) => Number.isInteger(n) && n > 0);
+}
+
+/**
+ * A parent of init is not enough either: a process whose parent exited is handed to init too
+ * (a server a CI job left running, or one started with nohup in a service's shell). systemd
+ * started the unit's main process first, so it is the oldest one left in the unit's cgroup;
+ * a process handed over later is younger, and systemd would not restart it.
+ */
+export function isOldestInCgroup(
+  pid: number,
+  members: number[],
+  startOf: (pid: number) => number | undefined,
+): boolean {
+  const own = startOf(pid);
+  if (own === undefined) return true;
+  return members.every((other) => other === pid || (startOf(other) ?? Infinity) >= own);
 }

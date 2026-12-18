@@ -4,14 +4,18 @@ import type { ProcessInfo, RawConnection, RawListener, Supervisor } from '../typ
 import { LSOF_SOCKET_ARGS, parseLsofSockets } from './lsof.js';
 import { parseProcNetTcp, procNetToSockets } from './procnet.js';
 import {
+  cgroupProcsFiles,
   formatArgv,
+  isOldestInCgroup,
   isSystemdMainProcess,
   parseBootTime,
+  parseCgroupProcs,
   parseCgroupUnit,
   parseCmdline,
   parsePasswd,
   parseProcStat,
   parseProcStatus,
+  processTitle,
 } from './procfs.js';
 import { SS_ARGS, parseSs } from './ss.js';
 import { ancestorsOf, type PlatformSnapshot } from './table.js';
@@ -86,6 +90,15 @@ export async function linuxSockets(
   return parseLsofSockets(res.stdout);
 }
 
+/** The pids in a cgroup, or null when its list cannot be read. */
+async function readCgroupProcs(path: string): Promise<number[] | null> {
+  for (const file of cgroupProcsFiles(path)) {
+    const text = await readText(file);
+    if (text !== null) return parseCgroupProcs(text);
+  }
+  return null;
+}
+
 let passwdCache: Map<number, string> | null = null;
 async function userName(uid: number): Promise<string> {
   passwdCache ??= parsePasswd((await readText('/etc/passwd')) ?? '');
@@ -105,7 +118,9 @@ async function readProcess(pid: number, btime: number, uptime: number): Promise<
   const startSec = st.startTicks / CLK_TCK;
   const elapsedSec = Math.max(0, Math.round(uptime - startSec));
   const cpuTimeSec = st.cpuTicks / CLK_TCK;
-  const argv = parseCmdline(cmdline ?? '');
+  const args = parseCmdline(cmdline ?? '');
+  const title = processTitle(args);
+  const argv = title ? [] : args;
   const info: ProcessInfo = {
     pid,
     ppid: st.ppid,
@@ -116,7 +131,7 @@ async function readProcess(pid: number, btime: number, uptime: number): Promise<
     elapsedSec,
     cpuTimeSec,
     startedAt: new Date(Math.round((btime + startSec) * 1000)).toISOString(),
-    command: argv.length ? formatArgv(argv) : `[${st.comm}]`,
+    command: title ?? (argv.length ? formatArgv(argv) : `[${st.comm}]`),
   };
   if (argv.length) info.argv = argv;
   return info;
@@ -179,15 +194,28 @@ export async function snapshotLinux(): Promise<PlatformSnapshot> {
     if (l.pid !== null) for (const a of ancestorsOf(l.pid, processes, true)) interesting.add(a);
   }
   const supervisors = new Map<number, Supervisor>();
+  const members = new Map<string, Promise<number[] | null>>();
+  const membersOf = (path: string) => {
+    let list = members.get(path);
+    if (!list) members.set(path, (list = readCgroupProcs(path)));
+    return list;
+  };
+  const startOf = (pid: number) => {
+    const started = processes.get(pid)?.startedAt;
+    return started ? Date.parse(started) : undefined;
+  };
   await Promise.all(
     [...interesting].map(async (pid) => {
       const p = processes.get(pid);
       if (!p) return;
       const [, cgroup] = await Promise.all([addDetails(p), readText(`/proc/${pid}/cgroup`)]);
       const unit = cgroup ? parseCgroupUnit(cgroup) : null;
-      if (unit && isSystemdMainProcess(p, processes.get(p.ppid))) {
-        supervisors.set(pid, { kind: 'systemd', label: unit.label, user: unit.user });
-      }
+      if (!unit || !isSystemdMainProcess(p, processes.get(p.ppid))) return;
+      // When the cgroup cannot be read, keep treating it as supervised: stopping is then refused,
+      // with the systemctl command to use instead, rather than stopping something that comes back.
+      const inUnit = await membersOf(unit.path);
+      if (inUnit && !isOldestInCgroup(pid, inUnit, startOf)) return;
+      supervisors.set(pid, { kind: 'systemd', label: unit.label, user: unit.user });
     }),
   );
   return { listeners, connections, processes, supervisors, warnings };

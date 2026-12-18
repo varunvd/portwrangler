@@ -704,6 +704,11 @@ export function App({ actions, initial, refreshMs = 2000, options, size, checkUp
 }
 
 /** Mounts the screen (kept here so the JSX runtime is bundled with the component). */
+/**
+ * Opens the screen. Only called when stdin and stdout are terminals, so Ink must draw it even
+ * when a CI variable is set (left over in a dev container, or a recording on a CI runner):
+ * otherwise Ink would draw nothing until the screen closed.
+ */
 export function mountApp(props: AppProps, options: RenderOptions) {
-  return render(<App {...props} />, options);
+  return render(<App {...props} />, { interactive: true, ...options });
 }

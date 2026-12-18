@@ -21,7 +21,7 @@ node bin/portwrangler.js
 
 ## Checks
 
-CI runs all of these on macOS and Linux (Node 22, 24 and 26), plus the basics on Windows:
+CI runs all of these on Linux (Node 22, 24 and 26) and macOS (Node 22 and 26), plus the basics on Windows:
 
 | Command                 | What it checks                                                      |
 | ----------------------- | ------------------------------------------------------------------- |

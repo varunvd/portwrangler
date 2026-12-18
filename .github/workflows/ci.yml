@@ -50,6 +50,11 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest]
         node: [22, 24, 26]
+        exclude:
+          # macOS runners are scarce, and jobs waiting for one get cancelled. The oldest and the
+          # newest supported Node cover macOS; Linux runs all three.
+          - os: macos-latest
+            node: 24
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5

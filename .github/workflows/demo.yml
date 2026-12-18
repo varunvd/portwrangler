@@ -36,7 +36,12 @@ jobs:
       - name: What PortWrangler sees
         env:
           PORTWRANGLER_DEMO_CLOCK_SHIFT_HOURS: '51'
-        run: HOME="$PW_DEMO_ROOT" portwrangler list --all
+        run: |
+          HOME="$PW_DEMO_ROOT" portwrangler list --all
+          echo "--- The demo's processes, for debugging a recording"
+          ps -u "$(id -u)" -o pid,ppid,etimes,args --forest | grep -E "PID|pw-demo|stand-in|npm|uvicorn|hugo" || true
+          echo "--- This job's cgroup"
+          cat /proc/self/cgroup
       - name: Record the gallery screenshots
         run: vhs demo/tapes/gallery.tape
       - name: Record the 15-second demo

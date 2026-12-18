@@ -1,5 +1,14 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
@@ -87,6 +96,29 @@ export async function startServer(cwd: string, port = 0): Promise<TestServer> {
   });
   const r = await waitForPort(child);
   return { child, ...r };
+}
+
+/**
+ * Starts the server through a shell that exits right away, so the server is orphaned and handed
+ * to init (or the nearest subreaper): what happens to a server a CI job or a closed terminal
+ * leaves running. The caller must kill it.
+ */
+export async function startOrphanServer(cwd: string): Promise<{ port: number; pid: number }> {
+  const sh = spawn('sh', ['-c', `'${process.execPath}' server.cjs > orphan.out 2>&1 &`], {
+    cwd,
+    env: { ...process.env, PW_TEST_PORT: '0' },
+    stdio: 'ignore',
+    detached: true,
+  });
+  await new Promise((resolve) => sh.on('exit', resolve));
+  for (let i = 0; i < 100; i++) {
+    const m = /PORT=(\d+) PID=(\d+)/.exec(
+      existsSync(join(cwd, 'orphan.out')) ? readFileSync(join(cwd, 'orphan.out'), 'utf8') : '',
+    );
+    if (m) return { port: Number(m[1]), pid: Number(m[2]) };
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  throw new Error('the orphaned server did not start');
 }
 
 /** Starts the server through the fake nodemon, so its parents are: nodemon -> sh -c -> node. */

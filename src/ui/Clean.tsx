@@ -271,6 +271,7 @@ export function CleanApp({ actions, view, autoForce, size }: CleanProps) {
   );
 }
 
+/** Opens the clean-up screen. Like mountApp, only called in a terminal, so it always draws. */
 export function mountClean(props: CleanProps, options: RenderOptions = {}) {
-  return render(<CleanApp {...props} />, { exitOnCtrlC: true, ...options });
+  return render(<CleanApp {...props} />, { exitOnCtrlC: true, interactive: true, ...options });
 }

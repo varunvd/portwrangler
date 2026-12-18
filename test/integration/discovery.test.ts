@@ -1,7 +1,14 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { processInfo, takeSnapshot } from '../../src/discovery/index.js';
 import { buildProcessEntries } from '../../src/model.js';
-import { makeProject, startServer, stopAll, waitForExit, type TestServer } from '../helpers/servers.js';
+import {
+  makeProject,
+  startOrphanServer,
+  startServer,
+  stopAll,
+  waitForExit,
+  type TestServer,
+} from '../helpers/servers.js';
 
 const supported = process.platform === 'darwin' || process.platform === 'linux';
 
@@ -85,6 +92,19 @@ describe.runIf(supported)('discovery on a real machine', () => {
       expect(shifted!.startedAt).toBe(real!.startedAt);
     } finally {
       delete process.env.PORTWRANGLER_DEMO_CLOCK_SHIFT_HOURS;
+    }
+  });
+
+  it('does not take a server whose parent exited for a systemd service', async () => {
+    const dir = makeProject('left-running');
+    dirs.push(dir);
+    const orphan = await startOrphanServer(dir);
+    try {
+      const snap = await takeSnapshot({ docker: false });
+      expect(snap.processes.get(orphan.pid), 'the orphaned server').toBeDefined();
+      expect(snap.supervisors.has(orphan.pid)).toBe(false);
+    } finally {
+      process.kill(orphan.pid, 'SIGKILL');
     }
   });
 });

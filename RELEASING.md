@@ -12,8 +12,8 @@ getting the latest stable version.
 
 [`.github/workflows/release.yml`](.github/workflows/release.yml), on a `v*.*.*` tag:
 
-1. Runs all of CI again on the tagged commit: lint, type-check, tests on macOS and Linux
-   (Node 22, 24 and 26), the Windows basics, the secret scan, and installing the packed
+1. Runs all of CI again on the tagged commit: lint, type-check, tests on Linux
+   (Node 22, 24 and 26) and macOS (Node 22 and 26), the Windows basics, the secret scan, and installing the packed
    package the way a user would.
 2. Checks that the tag matches `package.json`, `CHANGELOG.md` has notes for the version, the
    commit is on `main`, and the version is not on npm yet (npm never lets a version be reused).
